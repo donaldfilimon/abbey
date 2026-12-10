@@ -44,9 +44,9 @@ Precondition: main-sync plan Task 6 done.
 
 REQUIRED SUB-SKILL for this task: superpowers:requesting-code-review (fresh reviewer, not the author).
 
-- [ ] **Step 1:** `git show --stat 5be3d25`; confirm 1 unique commit vs `main` (`git rev-list --count main..abbey/windows-foundation` → 1) and its base `d34e258`.
-- [ ] **Step 2:** Review checklist, recorded in `docs/verification/YYYY-MM-DD-windows-foundation-review.md`: (a) every `unsafe` has `#[allow(unsafe_code)]` + SAFETY comment; (b) all Windows code is `cfg(windows)` and the Unix server path is a pure extraction into `src/daemon/server/connection.rs` with unchanged framing/auth (diff `unix.rs` −343 vs `connection.rs` +350); (c) file sizes: `src/runtime/supervisor/windows.rs` (599), `src/daemon/windows.rs` (370) under 800; (d) `Cargo.lock` delta adds only `windows-sys` and its deps, no version churn; (e) installed Windows daemon requires `--read-only`, no fallback; (f) pipe DACL grants only the owner SID and rejects remote clients; (g) Job Object assigned before resume.
-- [ ] **Step 3:** Each finding → fix commit on `abbey/windows-foundation` **only after its owner releases the worktree** (Donald step), or a follow-up task on the integration branch.
+- [x] **Step 1:** `git show --stat 5be3d25`; confirm 1 unique commit vs `main` (`git rev-list --count main..abbey/windows-foundation` → 1) and its base `d34e258`.
+- [x] **Step 2:** Review checklist, recorded in `docs/verification/YYYY-MM-DD-windows-foundation-review.md`: (a) every `unsafe` has `#[allow(unsafe_code)]` + SAFETY comment; (b) all Windows code is `cfg(windows)` and the Unix server path is a pure extraction into `src/daemon/server/connection.rs` with unchanged framing/auth (diff `unix.rs` −343 vs `connection.rs` +350); (c) file sizes: `src/runtime/supervisor/windows.rs` (599), `src/daemon/windows.rs` (370) under 800; (d) `Cargo.lock` delta adds only `windows-sys` and its deps, no version churn; (e) installed Windows daemon requires `--read-only`, no fallback; (f) pipe DACL grants only the owner SID and rejects remote clients; (g) Job Object assigned before resume.
+- [x] **Step 3:** Each finding → fix commit on `abbey/windows-foundation` **only after its owner releases the worktree** (Donald step), or a follow-up task on the integration branch.
 
 ### Task 2: Integrate windows-foundation onto a task branch
 
@@ -138,9 +138,9 @@ Current evidence (`tasks/completion.json`): `dependency_audit` passed; `consumer
 
 ### Task 13: Closure readiness inventory (Phase 11 dry run)
 
-- [ ] **Step 1:** Run `python3 tools/check_completion.py`, `python3 tools/check_claims_sync.py`, `python3 tools/check_instructions.py`; produce a table of every requirement × required evidence channel × status into `docs/verification/YYYY-MM-DD-closure-readiness.md`.
-- [ ] **Step 2:** For each non-`passed` channel, name the exact external prerequisite and the proof that closes it (Phase 11(d) "every remaining unchecked item names a real external prerequisite and the exact proof").
-- [ ] **Step 3:** Commit. Repeat after each lane integrates.
+- [x] **Step 1:** Run `python3 tools/check_completion.py`, `python3 tools/check_claims_sync.py`, `python3 tools/check_instructions.py`; produce a table of every requirement × required evidence channel × status into `docs/verification/YYYY-MM-DD-closure-readiness.md`.
+- [x] **Step 2:** For each non-`passed` channel, name the exact external prerequisite and the proof that closes it (Phase 11(d) "every remaining unchecked item names a real external prerequisite and the exact proof").
+- [x] **Step 3:** Commit. Repeat after each lane integrates.
 
 ### Task 14: Coordinated sibling gates on frozen inputs
 

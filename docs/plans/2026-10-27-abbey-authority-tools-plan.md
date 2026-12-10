@@ -53,19 +53,19 @@ Three documents list the families in different orders: the brief (Cognize, chang
 
 **Files:** Delete `src/app_core/v4_types.rs`
 
-- [ ] **Step 1:** `grep -rn "v4_types" src desktop tools tests` → no references (verified 2026-10-26). `grep -n "mod v4" src/app_core/mod.rs` → `v4_types` absent.
-- [ ] **Step 2:** For each type in `v4_types.rs`, confirm its compiled counterpart exists under `src/app_core/v4/` (e.g. `V4Task` `task.rs:63`, `V4Automation` `automation.rs:37`, `V4Action` `action.rs:24`); list any type with no counterpart in the commit message. If one is needed by Tasks 3-5, port it first into the owning `v4/*.rs` file with a round-trip test.
-- [ ] **Step 3:** `git rm src/app_core/v4_types.rs`.
-- [ ] **Step 4:** `./tools/cargo.sh test --locked --lib v4_` → PASS; `cargo run --locked --quiet -p abbey-desktop-codegen -- --check` → no drift.
-- [ ] **Step 5:** `./check.sh` → OK. Commit: `git commit -m "Remove the uncompiled duplicate v4 contract family"`.
+- [x] **Step 1:** `grep -rn "v4_types" src desktop tools tests` → no references (verified 2026-10-26). `grep -n "mod v4" src/app_core/mod.rs` → `v4_types` absent.
+- [x] **Step 2:** For each type in `v4_types.rs`, confirm its compiled counterpart exists under `src/app_core/v4/` (e.g. `V4Task` `task.rs:63`, `V4Automation` `automation.rs:37`, `V4Action` `action.rs:24`); list any type with no counterpart in the commit message. If one is needed by Tasks 3-5, port it first into the owning `v4/*.rs` file with a round-trip test.
+- [x] **Step 3:** `git rm src/app_core/v4_types.rs`.
+- [x] **Step 4:** `./tools/cargo.sh test --locked --lib v4_` → PASS; `cargo run --locked --quiet -p abbey-desktop-codegen -- --check` → no drift.
+- [x] **Step 5:** `./check.sh` → OK. Commit: `git commit -m "Remove the uncompiled duplicate v4 contract family"`.
 
 ### Task 2: Decision gate — do migration 10's tables carry the v4 admin contract?
 
 Migration 10 already creates `assistant_tasks`, `assistant_automations`, `assistant_automation_runs`, `assistant_action_decisions` (`src/runtime/migration_10_assistant.sql:88,106,123,137`).
 
-- [ ] **Step 1:** For each of `V4Task`/`V4TaskAttempt` (`src/app_core/v4/task.rs:39,63`), `V4Automation`/`V4AutomationOccurrence` (`automation.rs:37,125`), `V4Action`/`V4ActionDecision` (`action.rs:24,71`), map every field to a column. Record unmapped fields and missing uniqueness constraints (occurrence identity = automation revision + scheduled UTC instant; one task per occurrence; decision binds action id + decision id + kind).
-- [ ] **Step 2 — Branch C (all mapped):** no migration; proceed.
-- [ ] **Step 2 — Branch M (gaps):** write failing test `migration_12_adds_v4_admin_constraints_without_touching_applied_rows` in `src/runtime/migrations.rs` tests (opens a schema-11 database with rows, migrates, asserts rows intact + new constraints enforced); add `src/runtime/migration_12_v4_admin.sql` (additive only), constant, `MIGRATIONS` entry, `CURRENT_SCHEMA_VERSION = 12` (`src/runtime/migrations.rs:6`); test passes; commit `"Add migration 12 for v4 admin authority constraints"`.
+- [x] **Step 1:** For each of `V4Task`/`V4TaskAttempt` (`src/app_core/v4/task.rs:39,63`), `V4Automation`/`V4AutomationOccurrence` (`automation.rs:37,125`), `V4Action`/`V4ActionDecision` (`action.rs:24,71`), map every field to a column. Record unmapped fields and missing uniqueness constraints (occurrence identity = automation revision + scheduled UTC instant; one task per occurrence; decision binds action id + decision id + kind).
+- [x] **Step 2 — Branch C (all mapped):** no migration; proceed.
+- [x] **Step 2 — Branch M (gaps):** write failing test `migration_12_adds_v4_admin_constraints_without_touching_applied_rows` in `src/runtime/migrations.rs` tests (opens a schema-11 database with rows, migrates, asserts rows intact + new constraints enforced); add `src/runtime/migration_12_v4_admin.sql` (additive only), constant, `MIGRATIONS` entry, `CURRENT_SCHEMA_VERSION = 12` (`src/runtime/migrations.rs:6`); test passes; commit `"Add migration 12 for v4 admin authority constraints"`.
 
 ### Task 3: Durable tasks store
 
