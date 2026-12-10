@@ -189,7 +189,7 @@ Registry `:697` requires "a live promotion-and-rollback cycle on a corpus of rea
 - [x] **Step 1:** Draft the separately reviewed read-only Discord metadata adapter contract: manager authorisation, participant consent rules, least-privilege scopes, bounded freshness, contradiction handling, redaction, retention, revocation; explicitly no message content, no member enumeration, no persistence beyond the contract, no effects. Cite `tasks/todo.md:330-342`.
 - [x] **Step 2:** Add a test to `tools/tests/test_check_p3_readonly.py`: `test_live_capture_modules_cannot_import_effect_paths` (the read-only checker covers any new live-capture module path) → FAIL → extend `tools/check_p3_readonly.py` → PASS.
 - [x] **Step 3:** Commit `"Draft the Program 3 live capture contract for review"`.
-- [x] **Step 4 (Donald, OB-18):** independent review of the contract + guild manager authorisation + participant consent records. Evidence `docs/verification/YYYY-MM-DD-p3-capture-authorisation.md`. Only then may an adapter be implemented (new TDD task: `live_capture_records_only_authorised_metadata`).
+- [ ] **Step 4 (Donald, OB-18):** independent review of the contract + guild manager authorisation + participant consent records. Evidence `docs/verification/YYYY-MM-DD-p3-capture-authorisation.md`. Only then may an adapter be implemented (new TDD task: `live_capture_records_only_authorised_metadata`).
 
 ### Task 18: `live-guild-validation` and `guild-effects`
 
