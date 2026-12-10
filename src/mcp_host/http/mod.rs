@@ -44,10 +44,15 @@
 //! ## Streaming
 //!
 //! `GET /mcp` with `Accept: text/event-stream` opens a bounded, resumable SSE
-//! stream for that session (`Last-Event-ID` replays within
-//! [`super::limits::MAX_SSE_BUFFER_EVENTS`]). A slow consumer that lets the
-//! buffer hit the ceiling is disconnected. Pipelining, keep-alive, and chunked
-//! request bodies remain unimplemented.
+//! listener for **server-originated** messages on that session. `Last-Event-ID`
+//! resumes within [`super::limits::MAX_SSE_BUFFER_EVENTS`] for events that were
+//! pushed onto that stream. Ordinary POST JSON-RPC responses are returned once
+//! on the POST connection and are **not** copied into the GET buffer (MCP
+//! Streamable HTTP forbids broadcasting every POST response across GET
+//! streams). A fresh GET without `Last-Event-ID` does not replay history. A
+//! reconnect whose cursor vanished after buffer overflow is disconnected
+//! explicitly. Pipelining, keep-alive, and chunked request bodies remain
+//! unimplemented.
 
 mod gate;
 mod origin;
@@ -77,7 +82,9 @@ use super::limits::{
 };
 use gate::{ConcurrencyGate, RateLimiter};
 use session::SessionTable;
-use stream::{PushOutcome, SessionStream, WaitResult, format_sse_event};
+use stream::{
+    ListenCursor, ReplayResult, SessionStream, WaitResult, advance_cursor, format_sse_event,
+};
 use wire::{HttpError, HttpRequest, ReadOutcome};
 
 /// The single endpoint path, plus `/` as an alias for convenience.
@@ -512,6 +519,36 @@ fn serve_get_stream(
     };
 
     let last_event_id = request.header("last-event-id");
+    // Expired / unknown Last-Event-ID must not open a silent forever-idle
+    // stream: refuse before switching to text/event-stream.
+    if let Some(lei) = last_event_id
+        && matches!(
+            handles.stream.replay_after(Some(lei)),
+            ReplayResult::Disconnected
+        )
+    {
+        let response = HttpResponse::rpc_error(
+            409,
+            INVALID_REQUEST,
+            "Last-Event-ID is no longer retained — re-establish the SSE stream without a cursor",
+        );
+        let mut writer = stream;
+        let _ = wire::write_all_deadline(&mut writer, &response.bytes(), config.write_timeout);
+        return;
+    }
+
+    let Ok(mut cursor) = handles.stream.listen_cursor(last_event_id) else {
+        // listen_cursor agrees with replay_after; defensive duplicate path.
+        let response = HttpResponse::rpc_error(
+            409,
+            INVALID_REQUEST,
+            "Last-Event-ID is no longer retained — re-establish the SSE stream without a cursor",
+        );
+        let mut writer = stream;
+        let _ = wire::write_all_deadline(&mut writer, &response.bytes(), config.write_timeout);
+        return;
+    };
+
     let mut writer = stream;
     let header = sse_response_headers();
     if wire::write_all_deadline(&mut writer, &header, config.write_timeout).is_err() {
@@ -519,24 +556,27 @@ fn serve_get_stream(
     }
 
     let generation = handles.stream.generation();
-    let mut cursor = last_event_id.map(str::to_owned);
-    for event in handles.stream.replay_after(last_event_id) {
-        if write_sse_event(&mut writer, &event, config.write_timeout).is_err() {
-            return;
+    if let ListenCursor::AfterEvent(ref id) = cursor
+        && let ReplayResult::Events(events) = handles.stream.replay_after(Some(id))
+    {
+        for event in events {
+            if write_sse_event(&mut writer, &event, config.write_timeout).is_err() {
+                return;
+            }
+            cursor = advance_cursor(&event);
         }
-        cursor = Some(event.id);
     }
 
     loop {
         match handles
             .stream
-            .wait_after(cursor.as_deref(), generation, SSE_IDLE_TIMEOUT)
+            .wait_after(&cursor, generation, SSE_IDLE_TIMEOUT)
         {
             WaitResult::Event(event) => {
                 if write_sse_event(&mut writer, &event, config.write_timeout).is_err() {
                     return;
                 }
-                cursor = Some(event.id);
+                cursor = advance_cursor(&event);
             }
             WaitResult::Disconnected | WaitResult::IdleTimeout => return,
         }
@@ -688,12 +728,11 @@ fn post(request: &HttpRequest, sessions: &SessionTable) -> HttpResponse {
             body: Vec::new(),
         },
         Some(response) => {
+            // POST returns JSON once. Do not push ordinary JSON-RPC responses
+            // into the session GET SSE buffer — Streamable HTTP associates
+            // resume only with originating SSE streams, not a broadcast of
+            // every POST response.
             let body = guard.encode_frame(&response);
-            // Buffer the response for GET resume within the session ceiling.
-            match handles.stream.push(body.clone()) {
-                PushOutcome::Ok | PushOutcome::TooLarge => {}
-                PushOutcome::SlowConsumerDisconnected => {}
-            }
             HttpResponse {
                 status: 200,
                 headers,

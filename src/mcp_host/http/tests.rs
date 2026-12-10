@@ -270,7 +270,11 @@ fn only_post_on_the_mcp_endpoint_reaches_the_dispatch() {
     // tests/mcp_conformance.rs.
     let get = respond(&request("GET", ENDPOINT_PATH, &loopback, b""), &sessions);
     assert_eq!(get.status, 405);
-    assert!(get.body_str().contains("text/event-stream"), "{}", get.body_str());
+    assert!(
+        get.body_str().contains("text/event-stream"),
+        "{}",
+        get.body_str()
+    );
 
     let elsewhere = respond(&request("POST", "/admin", &loopback, b"{}"), &sessions);
     assert_eq!(elsewhere.status, 404);

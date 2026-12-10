@@ -70,10 +70,11 @@ use anyhow::Result;
 ///
 /// Nothing but JSON-RPC frames may reach stdout from here on.
 pub fn serve_stdio() -> Result<i32> {
-    let stdin = std::io::stdin();
+    // BufReader<Stdin> is Send so the concurrent cancel reader can own it;
+    // StdinLock is deliberately not used here.
     let stdout = std::io::stdout();
     let mut server = Server::new();
-    server.serve(stdin.lock(), stdout.lock())?;
+    server.serve(std::io::BufReader::new(std::io::stdin()), stdout.lock())?;
     Ok(0)
 }
 

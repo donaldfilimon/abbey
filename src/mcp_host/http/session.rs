@@ -26,8 +26,9 @@
 //! ## Cancel and stream are lock-free relative to tool work
 //!
 //! [`CancelBoard`] and [`SessionStream`] live beside the `Server` mutex so a
-//! second connection can cancel an in-flight tool or resume an SSE stream
-//! without waiting for that tool to finish.
+//! second connection can cancel an in-flight tool or listen for server-originated
+//! SSE messages without waiting for that tool to finish. Ordinary POST JSON
+//! responses are not copied into [`SessionStream`].
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};

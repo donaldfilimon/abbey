@@ -110,50 +110,78 @@ impl Server {
     }
 
     /// Read frames until EOF, writing one response line per request.
+    ///
+    /// Stdin is read on a concurrent thread so `notifications/cancelled` can
+    /// trip the cancel board while `run_with_timeout` is blocked inside a tool
+    /// call. Cancel notifications are applied on the reader path and never
+    /// wait behind an in-flight request.
     pub fn serve(
         &mut self,
-        mut reader: impl BufRead,
+        reader: impl BufRead + Send,
         mut writer: impl Write,
     ) -> std::io::Result<()> {
-        loop {
-            let mut frame = Vec::new();
-            let read = (&mut reader)
-                .take((MAX_REQUEST_BYTES + 1) as u64)
-                .read_until(b'\n', &mut frame)?;
-            if read == 0 {
-                return Ok(());
-            }
-            if frame.len() > MAX_REQUEST_BYTES {
-                // Drain only when the bounded read stopped mid-line. A frame of
-                // exactly `MAX_REQUEST_BYTES + 1` bytes can already include its
-                // terminating newline, and draining then would swallow the
-                // *next* request.
-                if frame.last() != Some(&b'\n') {
-                    drain_line(&mut reader)?;
+        std::thread::scope(|scope| {
+            let (tx, rx) = mpsc::sync_channel::<StdioFrame>(1);
+            let cancel = self.cancel.clone();
+            scope.spawn(move || {
+                let mut reader = reader;
+                loop {
+                    match read_stdio_frame(&mut reader) {
+                        Ok(None) => {
+                            let _ = tx.send(StdioFrame::Eof);
+                            break;
+                        }
+                        Ok(Some(RawFrame::Oversized)) => {
+                            if tx.send(StdioFrame::Oversized).is_err() {
+                                break;
+                            }
+                        }
+                        Ok(Some(RawFrame::Empty)) => continue,
+                        Ok(Some(RawFrame::Bytes(frame))) => {
+                            if let Some(request_id) = peek_cancel_request_id(&frame) {
+                                let _ = cancel.cancel(&request_id);
+                                continue;
+                            }
+                            // Only tools/call registers on the cancel board; mark
+                            // those ids expected so a cancel can win the race
+                            // before `begin`.
+                            if let Some(request_id) = peek_tools_call_id(&frame) {
+                                cancel.expect(&request_id);
+                            }
+                            if tx.send(StdioFrame::Bytes(frame)).is_err() {
+                                break;
+                            }
+                        }
+                        Err(error) => {
+                            let _ = tx.send(StdioFrame::Io(error));
+                            break;
+                        }
+                    }
                 }
-                self.write_frame(
-                    &mut writer,
-                    &jsonrpc::error(
-                        None,
-                        REQUEST_TOO_LARGE,
-                        format!("request frame exceeds {MAX_REQUEST_BYTES} bytes"),
-                    ),
-                )?;
-                continue;
+            });
+
+            loop {
+                match rx.recv() {
+                    Ok(StdioFrame::Bytes(frame)) => {
+                        if let Some(response) = self.handle_frame(&frame) {
+                            self.write_frame(&mut writer, &response)?;
+                        }
+                    }
+                    Ok(StdioFrame::Oversized) => {
+                        self.write_frame(
+                            &mut writer,
+                            &jsonrpc::error(
+                                None,
+                                REQUEST_TOO_LARGE,
+                                format!("request frame exceeds {MAX_REQUEST_BYTES} bytes"),
+                            ),
+                        )?;
+                    }
+                    Ok(StdioFrame::Eof) | Err(_) => return Ok(()),
+                    Ok(StdioFrame::Io(error)) => return Err(error),
+                }
             }
-            while frame
-                .last()
-                .is_some_and(|byte| *byte == b'\n' || *byte == b'\r')
-            {
-                frame.pop();
-            }
-            if frame.is_empty() {
-                continue;
-            }
-            if let Some(response) = self.handle_frame(&frame) {
-                self.write_frame(&mut writer, &response)?;
-            }
-        }
+        })
     }
 
     /// Handle one raw frame. `None` means "notification — say nothing".
@@ -239,7 +267,10 @@ impl Server {
                 .and_then(|()| self.get_prompt(&message.params)),
             "tasks/list" => self.require_initialized().and_then(|()| {
                 if self.tasks.is_empty() {
-                    Err(Failure::new(METHOD_NOT_FOUND, "unknown method `tasks/list`"))
+                    Err(Failure::new(
+                        METHOD_NOT_FOUND,
+                        "unknown method `tasks/list`",
+                    ))
                 } else {
                     Ok(Some(catalog::tasks_payload(self.tasks)))
                 }
@@ -535,4 +566,89 @@ fn drain_line(reader: &mut impl BufRead) -> std::io::Result<()> {
             return Ok(());
         }
     }
+}
+
+/// One unit handed from the stdio reader thread to the dispatcher.
+enum StdioFrame {
+    Bytes(Vec<u8>),
+    Oversized,
+    Eof,
+    Io(std::io::Error),
+}
+
+enum RawFrame {
+    Bytes(Vec<u8>),
+    Oversized,
+    Empty,
+}
+
+/// Read one newline-delimited frame, enforcing [`MAX_REQUEST_BYTES`].
+///
+/// `Ok(None)` is clean EOF.
+fn read_stdio_frame(reader: &mut impl BufRead) -> std::io::Result<Option<RawFrame>> {
+    let mut frame = Vec::new();
+    let read = (&mut *reader)
+        .take((MAX_REQUEST_BYTES + 1) as u64)
+        .read_until(b'\n', &mut frame)?;
+    if read == 0 {
+        return Ok(None);
+    }
+    if frame.len() > MAX_REQUEST_BYTES {
+        // Drain only when the bounded read stopped mid-line. A frame of
+        // exactly `MAX_REQUEST_BYTES + 1` bytes can already include its
+        // terminating newline, and draining then would swallow the next
+        // request.
+        if frame.last() != Some(&b'\n') {
+            drain_line(reader)?;
+        }
+        return Ok(Some(RawFrame::Oversized));
+    }
+    while frame
+        .last()
+        .is_some_and(|byte| *byte == b'\n' || *byte == b'\r')
+    {
+        frame.pop();
+    }
+    if frame.is_empty() {
+        return Ok(Some(RawFrame::Empty));
+    }
+    Ok(Some(RawFrame::Bytes(frame)))
+}
+
+#[derive(serde::Deserialize)]
+struct RequestIdPeek {
+    #[serde(default)]
+    id: Option<Value>,
+    #[serde(default)]
+    method: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct CancelPeek {
+    #[serde(default)]
+    method: Option<String>,
+    #[serde(default)]
+    params: Option<CancelParams>,
+}
+
+#[derive(serde::Deserialize)]
+struct CancelParams {
+    #[serde(rename = "requestId", default)]
+    request_id: Option<Value>,
+}
+
+fn peek_tools_call_id(frame: &[u8]) -> Option<Value> {
+    let peek = serde_json::from_slice::<RequestIdPeek>(frame).ok()?;
+    if peek.method.as_deref() != Some("tools/call") {
+        return None;
+    }
+    peek.id
+}
+
+fn peek_cancel_request_id(frame: &[u8]) -> Option<Value> {
+    let peek = serde_json::from_slice::<CancelPeek>(frame).ok()?;
+    if peek.method.as_deref() != Some("notifications/cancelled") {
+        return None;
+    }
+    peek.params.and_then(|params| params.request_id)
 }

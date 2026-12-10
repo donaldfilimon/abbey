@@ -452,6 +452,119 @@ fn a_tool_that_outlives_its_deadline_times_out_instead_of_wedging_the_reader() {
 }
 
 #[test]
+fn stdio_cancel_stops_an_in_flight_tool_call() {
+    use std::io::{BufReader, Write};
+    use std::sync::{Arc, Mutex};
+    use std::thread;
+    use std::time::Instant;
+
+    struct SharedWriter(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for SharedWriter {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    // pipe() → (PipeReader, PipeWriter): server reads, test writes.
+    let (from_test, mut to_server) = std::io::pipe().expect("stdin pipe");
+    let output = Arc::new(Mutex::new(Vec::new()));
+    let output_for_server = Arc::clone(&output);
+    let serve = thread::spawn(move || {
+        let mut server = Server::with_tools(HARNESS_TOOLS, Duration::from_secs(30));
+        server.serve(BufReader::new(from_test), SharedWriter(output_for_server))
+    });
+
+    let write_frame = |writer: &mut dyn Write, value: Value| {
+        let line = value.to_string();
+        writer.write_all(line.as_bytes()).expect("write frame");
+        writer.write_all(b"\n").expect("write newline");
+        writer.flush().expect("flush");
+    };
+
+    write_frame(
+        &mut to_server,
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+    );
+    // Wait until initialize is answered so the slow call is truly in-flight.
+    let started = Instant::now();
+    loop {
+        let transcript =
+            String::from_utf8_lossy(&output.lock().unwrap_or_else(|error| error.into_inner()))
+                .into_owned();
+        if transcript.lines().any(|line| line.contains("\"id\":1")) {
+            break;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "initialize never answered on stdio"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+
+    write_frame(
+        &mut to_server,
+        json!({"jsonrpc":"2.0","id":42,"method":"tools/call","params":{"name":"test_slow"}}),
+    );
+    thread::sleep(Duration::from_millis(50));
+    write_frame(
+        &mut to_server,
+        json!({
+            "jsonrpc":"2.0",
+            "method":"notifications/cancelled",
+            "params":{"requestId":42,"reason":"stdio cancel test"}
+        }),
+    );
+    write_frame(
+        &mut to_server,
+        json!({"jsonrpc":"2.0","id":3,"method":"ping"}),
+    );
+    drop(to_server);
+
+    serve
+        .join()
+        .expect("serve thread")
+        .expect("serve returns cleanly");
+    let transcript = String::from_utf8(
+        output
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone(),
+    )
+    .expect("utf8");
+    let lines: Vec<Value> = transcript
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("json line"))
+        .collect();
+    assert!(
+        lines.iter().any(|line| line["id"] == 1),
+        "initialize must be answered: {transcript}"
+    );
+    assert!(
+        lines.iter().all(|line| line.get("id") != Some(&json!(42))),
+        "cancelled tools/call must not produce a JSON-RPC response: {transcript}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line["id"] == 3 && line.get("result").is_some()),
+        "session must stay usable after stdio cancel: {transcript}"
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "stdio cancel must not wait out the 30s harness tool"
+    );
+}
+
+#[test]
 fn a_response_past_the_size_ceiling_is_replaced_rather_than_written() {
     let mut server = Server::with_tools(HARNESS_TOOLS, Duration::from_secs(30));
     let input = format!(

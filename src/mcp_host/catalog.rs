@@ -163,7 +163,11 @@ pub fn read_resource(resources: &[SafeResource], uri: &str) -> Result<Value, Too
     }))
 }
 
-pub fn get_prompt(prompts: &[SafePrompt], name: &str, arguments: &Value) -> Result<Value, ToolError> {
+pub fn get_prompt(
+    prompts: &[SafePrompt],
+    name: &str,
+    arguments: &Value,
+) -> Result<Value, ToolError> {
     let Some(prompt) = prompts.iter().find(|prompt| prompt.name == name) else {
         return Err(ToolError::new(format!("unknown prompt `{name}`")));
     };
