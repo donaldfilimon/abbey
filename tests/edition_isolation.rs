@@ -23,6 +23,10 @@ use std::process::Command;
 
 const BIN: &str = env!("CARGO_BIN_EXE_abbey");
 
+/// Serialize model-store env mutations across tests in this binary.
+/// Process-global env is shared; local statics per test would not serialize.
+static MODEL_STORE_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Scratch state root, removed on drop.
 struct Scratch(PathBuf);
 
@@ -159,8 +163,7 @@ fn scoped_variable_namespaces_are_disjoint_and_cover_state_files() {
 #[test]
 #[allow(unsafe_code)]
 fn model_storage_root_is_edition_scoped_by_default() {
-    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _guard = LOCK.lock().unwrap();
+    let _guard = MODEL_STORE_ENV_LOCK.lock().unwrap();
     let restore = clear_model_store_env();
     let safe_state = Edition::Safe
         .default_state_root()
@@ -237,8 +240,7 @@ fn scoped_env_names_include_the_models_dir() {
 #[allow(unsafe_code)]
 fn a_shared_abi_models_dir_override_is_refused_by_the_personal_edition() {
     // Process-global env; serialize against other env-mutating tests in this binary.
-    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _guard = LOCK.lock().unwrap();
+    let _guard = MODEL_STORE_ENV_LOCK.lock().unwrap();
     let restore = clear_model_store_env();
     let shared = std::env::temp_dir().join(format!(
         "abbey-shared-models-{}-{}",

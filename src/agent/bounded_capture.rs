@@ -162,6 +162,11 @@ pub(crate) fn bounded_capture_with_deadline(
         DeadlineWait::Overflow(OverflowStream::Stderr) => Ok(CaptureOutcome::StderrLimit),
         DeadlineWait::WaitError => Err(std::io::Error::other("child wait")),
         DeadlineWait::Exited(status) => {
+            // Descendants may still hold inherited pipes after the direct child
+            // exits; keep reader joins under the same wall-clock deadline.
+            if !wait_readers_until_deadline(&stdout_thread, &stderr_thread, deadline) {
+                return Ok(CaptureOutcome::TimedOut);
+            }
             let (stdout, stdout_exceeded) = stdout_thread
                 .join()
                 .unwrap_or_else(|_| Err(std::io::Error::other("stdout reader")))?;
@@ -176,6 +181,26 @@ pub(crate) fn bounded_capture_with_deadline(
             }
             Ok(CaptureOutcome::Exited { status, stdout })
         }
+    }
+}
+
+/// Poll reader threads until both finish or `deadline` elapses.
+///
+/// Returns `false` when the deadline wins so the caller can report
+/// [`CaptureOutcome::TimedOut`] without hanging on inherited pipes.
+fn wait_readers_until_deadline(
+    stdout: &std::thread::JoinHandle<std::io::Result<(Vec<u8>, bool)>>,
+    stderr: &std::thread::JoinHandle<std::io::Result<(Vec<u8>, bool)>>,
+    deadline: Instant,
+) -> bool {
+    loop {
+        if stdout.is_finished() && stderr.is_finished() {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(POLL_INTERVAL);
     }
 }
 
@@ -374,6 +399,35 @@ mod tests {
         assert!(
             started.elapsed() < Duration::from_secs(5),
             "deadline stop took too long: {:?}",
+            started.elapsed()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn inherited_pipes_after_direct_child_exit_still_respect_the_deadline() {
+        // Wrapper exits immediately while a descendant keeps stdout open.
+        let started = Instant::now();
+        let outcome = bounded_capture_with_deadline(
+            Path::new("/bin/sh"),
+            &[
+                OsString::from("-c"),
+                OsString::from("(exec sleep 30) & exit 0"),
+            ],
+            CaptureLimits {
+                deadline: Duration::from_millis(300),
+                stdout_bytes: 64 * 1024,
+                stderr_bytes: 4 * 1024,
+            },
+        )
+        .expect("spawn wrapper");
+        assert!(
+            matches!(outcome, CaptureOutcome::TimedOut),
+            "descendant-held pipes must not hang past the deadline"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "inherited-pipe hang took too long: {:?}",
             started.elapsed()
         );
     }
