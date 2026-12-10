@@ -10,16 +10,44 @@
 //! failure must *stop* the child. A child that keeps writing after its limit
 //! is exceeded would otherwise be waited on forever, so the run would hang
 //! instead of returning the limit error.
+//!
+//! The deadline rule: a child that outlives its budget is killed and reported
+//! as timed out, so a portable probe never waits forever on a stuck binary.
 
 use super::MAX_CAPTURE_BYTES;
 use anyhow::{Context, Result, bail};
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How often the parent checks whether the child exited or a stream overflowed.
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
+
+/// Byte and wall-clock budgets for [`bounded_capture_with_deadline`].
+#[allow(dead_code)]
+pub(crate) struct CaptureLimits {
+    pub deadline: Duration,
+    pub stdout_bytes: usize,
+    pub stderr_bytes: usize,
+}
+
+/// How a deadline-bounded capture finished.
+#[allow(dead_code)]
+pub(crate) enum CaptureOutcome {
+    Exited { status: ExitStatus, stdout: Vec<u8> },
+    TimedOut,
+    StdoutLimit,
+    StderrLimit,
+}
+
+/// Which stream crossed its byte budget.
+#[derive(Clone, Copy)]
+enum OverflowStream {
+    Stdout,
+    Stderr,
+}
 
 /// Run `agent` with `args`, capture both streams under the capture limit.
 ///
@@ -77,6 +105,80 @@ pub(super) fn bounded_capture_output(
     ))
 }
 
+/// Run `program` with `args`, stopping on byte overflow or wall-clock deadline.
+///
+/// Compiled on every host so the portable Ollama probe (and its tests) share
+/// one bound with the platforms that cannot use the Unix supervisor.
+#[allow(dead_code)]
+pub(crate) fn bounded_capture_with_deadline(
+    program: &Path,
+    args: &[OsString],
+    limits: CaptureLimits,
+) -> std::io::Result<CaptureOutcome> {
+    let mut child = Command::new(program)
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut stdout_pipe = child
+        .stdout
+        .take()
+        .ok_or_else(|| std::io::Error::other("child stdout"))?;
+    let mut stderr_pipe = child
+        .stderr
+        .take()
+        .ok_or_else(|| std::io::Error::other("child stderr"))?;
+    let (overflow_tx, overflow_rx) = channel::<OverflowStream>();
+    let stdout_limit = limits.stdout_bytes;
+    let stderr_limit = limits.stderr_bytes;
+    let stdout_thread = std::thread::spawn({
+        let overflow = overflow_tx.clone();
+        move || {
+            let (buf, exceeded) = read_limited_named(
+                &mut stdout_pipe,
+                stdout_limit,
+                &overflow,
+                OverflowStream::Stdout,
+            )?;
+            Ok::<_, std::io::Error>((buf, exceeded))
+        }
+    });
+    let stderr_thread = std::thread::spawn({
+        let overflow = overflow_tx;
+        move || {
+            let (buf, exceeded) = read_limited_named(
+                &mut stderr_pipe,
+                stderr_limit,
+                &overflow,
+                OverflowStream::Stderr,
+            )?;
+            Ok::<_, std::io::Error>((buf, exceeded))
+        }
+    });
+    let deadline = Instant::now() + limits.deadline;
+    match wait_for_exit_overflow_or_deadline(&mut child, &overflow_rx, deadline) {
+        DeadlineWait::TimedOut => Ok(CaptureOutcome::TimedOut),
+        DeadlineWait::Overflow(OverflowStream::Stdout) => Ok(CaptureOutcome::StdoutLimit),
+        DeadlineWait::Overflow(OverflowStream::Stderr) => Ok(CaptureOutcome::StderrLimit),
+        DeadlineWait::WaitError => Err(std::io::Error::other("child wait")),
+        DeadlineWait::Exited(status) => {
+            let (stdout, stdout_exceeded) = stdout_thread
+                .join()
+                .unwrap_or_else(|_| Err(std::io::Error::other("stdout reader")))?;
+            let (_stderr, stderr_exceeded) = stderr_thread
+                .join()
+                .unwrap_or_else(|_| Err(std::io::Error::other("stderr reader")))?;
+            if stdout_exceeded {
+                return Ok(CaptureOutcome::StdoutLimit);
+            }
+            if stderr_exceeded {
+                return Ok(CaptureOutcome::StderrLimit);
+            }
+            Ok(CaptureOutcome::Exited { status, stdout })
+        }
+    }
+}
+
 /// Wait for the child to exit, or stop it as soon as a stream overflows.
 ///
 /// Returns the exit status when the child finished on its own, and `None`
@@ -97,6 +199,40 @@ fn wait_for_exit_or_overflow(
             let _ = child.kill();
             let _ = child.wait();
             return (None, true);
+        }
+        std::thread::sleep(POLL_INTERVAL);
+    }
+}
+
+enum DeadlineWait {
+    Exited(ExitStatus),
+    Overflow(OverflowStream),
+    TimedOut,
+    WaitError,
+}
+
+/// Wait for exit, stream overflow, or the wall-clock deadline — kill and reap
+/// on overflow or timeout so a stuck child cannot hang the caller.
+fn wait_for_exit_overflow_or_deadline(
+    child: &mut Child,
+    overflow: &Receiver<OverflowStream>,
+    deadline: Instant,
+) -> DeadlineWait {
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return DeadlineWait::Exited(status),
+            Ok(None) => {}
+            Err(_) => return DeadlineWait::WaitError,
+        }
+        if let Ok(stream) = overflow.try_recv() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return DeadlineWait::Overflow(stream);
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return DeadlineWait::TimedOut;
         }
         std::thread::sleep(POLL_INTERVAL);
     }
@@ -128,6 +264,34 @@ fn read_limited<R: std::io::Read>(
             exceeded = true;
             // Tell the parent: the child has to be stopped, not waited on.
             let _ = overflow.send(());
+            continue;
+        }
+        buf.extend_from_slice(&tmp[..n]);
+    }
+}
+
+fn read_limited_named<R: std::io::Read>(
+    reader: &mut R,
+    limit: usize,
+    overflow: &Sender<OverflowStream>,
+    which: OverflowStream,
+) -> std::io::Result<(Vec<u8>, bool)> {
+    let mut buf = Vec::new();
+    let mut tmp = [0_u8; 8192];
+    let mut exceeded = false;
+    loop {
+        let n = reader.read(&mut tmp)?;
+        if n == 0 {
+            return Ok((buf, exceeded));
+        }
+        if exceeded {
+            continue;
+        }
+        if buf.len().saturating_add(n) > limit {
+            buf.extend_from_slice(&tmp[..limit.saturating_sub(buf.len())]);
+            exceeded = true;
+            // Tell the parent: the child has to be stopped, not waited on.
+            let _ = overflow.send(which);
             continue;
         }
         buf.extend_from_slice(&tmp[..n]);
@@ -187,5 +351,30 @@ mod tests {
         assert_eq!(stdout, "out");
         assert_eq!(stderr, "err");
         assert_eq!(status.code(), Some(3));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_child_that_outlives_its_deadline_is_stopped_and_reported_timed_out() {
+        let started = Instant::now();
+        let outcome = bounded_capture_with_deadline(
+            Path::new("/bin/sleep"),
+            &[OsString::from("30")],
+            CaptureLimits {
+                deadline: Duration::from_millis(200),
+                stdout_bytes: 64 * 1024,
+                stderr_bytes: 4 * 1024,
+            },
+        )
+        .expect("spawn sleep");
+        assert!(
+            matches!(outcome, CaptureOutcome::TimedOut),
+            "a child past its deadline must be TimedOut"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "deadline stop took too long: {:?}",
+            started.elapsed()
+        );
     }
 }

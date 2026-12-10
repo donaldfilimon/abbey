@@ -5,7 +5,8 @@ use abi_agent_runtime::{EchoProvider, RunBudget};
 
 use super::*;
 use crate::app_core::{
-    APP_PROTOCOL_V1, ClaimStatus, V3GrantRequest, V3PageQuery, V3ResourceQuery, V3ToolCall,
+    APP_PROTOCOL_V1, ClaimStatus, V3GrantRequest, V3OperationState, V3OperationStatus, V3PageQuery,
+    V3ResourceQuery, V3ToolCall,
 };
 #[cfg(not(feature = "personal-edition"))]
 use crate::app_core::{V3Action, V3ToolDecision};
@@ -118,7 +119,10 @@ fn negotiates_only_startup_bound_abi_model_reads() {
     else {
         panic!("expected v3 negotiation");
     };
-    assert_eq!(negotiated.granted.as_slice(), &[V3Capability::ReadModels]);
+    assert_eq!(
+        negotiated.granted.as_slice(),
+        &[V3Capability::ReadModels, V3Capability::PollEvents]
+    );
 
     let V3Event::Models(models) = authority
         .handle(V3Command::ListModels(V3PageQuery::default()))
@@ -141,13 +145,15 @@ fn negotiates_only_startup_bound_abi_model_reads() {
             .code(),
         "invalid_command"
     );
-    assert_eq!(
-        authority
-            .handle(V3Command::PollEvents(V3PageQuery::default()))
-            .unwrap_err()
-            .code(),
-        "capability_denied"
-    );
+    let V3Event::Events(events) = authority
+        .handle(V3Command::PollEvents(V3PageQuery::default()))
+        .unwrap()
+    else {
+        panic!("expected empty poll page");
+    };
+    assert_eq!(events.after, 0);
+    assert_eq!(events.through, 0);
+    assert!(events.events.is_empty());
 }
 
 #[test]
@@ -391,4 +397,119 @@ fn worker_authority_is_denied_until_a_real_startup_adapter_exists() {
             "capability_denied"
         );
     }
+}
+
+#[test]
+fn poll_events_first_page_watermark_is_bound_to_the_exact_query() {
+    let store = store();
+    store
+        .v3_append_poll_event(
+            &V3OperationStatus {
+                operation_id: "op.one".into(),
+                resource_id: "tool.echo".into(),
+                state: V3OperationState::Succeeded,
+                progress_basis_points: 10_000,
+            },
+            1_700_000_000_000,
+        )
+        .unwrap();
+    store
+        .v3_append_poll_event(
+            &V3OperationStatus {
+                operation_id: "op.two".into(),
+                resource_id: "tool.echo".into(),
+                state: V3OperationState::Running,
+                progress_basis_points: 500,
+            },
+            1_700_000_000_100,
+        )
+        .unwrap();
+    let authority = V3RuntimeAuthority::from_provider_routes(
+        [],
+        Vec::new(),
+        Arc::clone(&store),
+        memory_route(),
+        None,
+    )
+    .unwrap();
+    let V3Event::Events(page) = authority
+        .handle(V3Command::PollEvents(V3PageQuery {
+            after: 0,
+            through: None,
+            limit: 10,
+        }))
+        .unwrap()
+    else {
+        panic!("expected events");
+    };
+    assert_eq!(page.through, 2);
+    assert_eq!(page.events.len(), 2);
+    store
+        .v3_append_poll_event(
+            &V3OperationStatus {
+                operation_id: "op.three".into(),
+                resource_id: "tool.echo".into(),
+                state: V3OperationState::Succeeded,
+                progress_basis_points: 10_000,
+            },
+            1_700_000_000_200,
+        )
+        .unwrap();
+    let V3Event::Events(same) = authority
+        .handle(V3Command::PollEvents(V3PageQuery {
+            after: 0,
+            through: Some(page.through),
+            limit: 10,
+        }))
+        .unwrap()
+    else {
+        panic!("expected watermarked page");
+    };
+    assert_eq!(same.events.len(), 2);
+}
+
+#[test]
+fn poll_events_refuses_a_cursor_from_another_query() {
+    let store = store();
+    store
+        .v3_append_poll_event(
+            &V3OperationStatus {
+                operation_id: "op.one".into(),
+                resource_id: "tool.echo".into(),
+                state: V3OperationState::Succeeded,
+                progress_basis_points: 10_000,
+            },
+            1_700_000_000_000,
+        )
+        .unwrap();
+    let authority = V3RuntimeAuthority::from_provider_routes(
+        [],
+        Vec::new(),
+        Arc::clone(&store),
+        memory_route(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        authority
+            .handle(V3Command::PollEvents(V3PageQuery {
+                after: 0,
+                through: Some(9),
+                limit: 10,
+            }))
+            .unwrap_err()
+            .code(),
+        "invalid_command"
+    );
+    assert_eq!(
+        authority
+            .handle(V3Command::PollEvents(V3PageQuery {
+                after: 99,
+                through: Some(99),
+                limit: 10,
+            }))
+            .unwrap_err()
+            .code(),
+        "invalid_command"
+    );
 }

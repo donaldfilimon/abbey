@@ -8,10 +8,11 @@ use super::super::{RuntimeStore, StoreError};
 #[allow(unused_imports)]
 use crate::app_core::V4ResourceQuery; // prepared for future admin queries
 use crate::app_core::{
-    V4Automation, V4AutomationPage, V4AutomationUpsert, V4ConversationQuery, V4PermissionProfile,
-    V4Task, V4TaskCreate, V4TaskPage,
+    V4ConversationQuery, V4PageQuery, V4PermissionProfile, V4ProfilePut, V4ProfileRevision,
+    V4TaskPage,
 };
 use rusqlite::{OptionalExtension, params};
+use sha2::{Digest, Sha256};
 const MAX_PROFILE_DOCUMENT_BYTES: usize = 65_536;
 
 impl RuntimeStore {
@@ -50,35 +51,90 @@ impl RuntimeStore {
         }
         Ok(profile)
     }
-    pub(crate) fn v4_tasks(&self, _p: &V4ConversationQuery) -> Result<V4TaskPage, StoreError> {
-        Err(StoreError::InvalidInput("task authority unavailable"))
+    pub(crate) fn v4_tasks(&self, query: &V4ConversationQuery) -> Result<V4TaskPage, StoreError> {
+        // Conversation-shaped queries are accepted at the legacy stub boundary
+        // and projected onto the watermarked page query used by durable tasks.
+        let _ = query;
+        self.v4_tasks_page(&V4PageQuery {
+            after: 0,
+            through: None,
+            limit: query.limit.max(1),
+        })
     }
-    pub(crate) fn v4_create_task(&self, _t: &V4TaskCreate, _n: u64) -> Result<V4Task, StoreError> {
-        Err(StoreError::InvalidInput("task authority unavailable"))
-    }
-    pub(crate) fn v4_automations(
+    // create/list/get/mutate/retry live in `v4_tasks.rs`.
+    // upsert/list/toggle/reserve live in `v4_automations.rs`.
+    // decide/read action + task events live in `v4_actions.rs` / `v4_events.rs`.
+
+    pub(crate) fn v4_profile_revision(
         &self,
-        _p: &V4ConversationQuery,
-    ) -> Result<V4AutomationPage, StoreError> {
-        Err(StoreError::InvalidInput("automation authority unavailable"))
+        profile_id: &str,
+    ) -> Result<V4ProfileRevision, StoreError> {
+        let profile = self.v4_permission_profile(profile_id)?;
+        let conn = self.conn.lock().expect("lock");
+        let (revision, digest, revocation_epoch): (i64, String, i64) = conn
+            .query_row(
+                "SELECT revision, digest, revocation_epoch FROM v4_profile_revisions WHERE profile_id=?1",
+                params![profile_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?
+            .ok_or(StoreError::AssistantNotFound)?;
+        let revision = V4ProfileRevision {
+            profile,
+            revision: revision as u64,
+            digest,
+            revocation_epoch: revocation_epoch as u64,
+        };
+        revision
+            .validate()
+            .map_err(|_| StoreError::CorruptData("profile revision"))?;
+        Ok(revision)
     }
-    pub(crate) fn v4_upsert_automation(
+
+    pub(crate) fn v4_put_profile(
         &self,
-        _a: &V4AutomationUpsert,
-        _n: u64,
-    ) -> Result<V4Automation, StoreError> {
-        Err(StoreError::InvalidInput("automation authority unavailable"))
-    }
-    pub(crate) fn v4_decide_action(
-        &self,
-        _a: &str,
-        _d: &str,
-        _ap: bool,
-        _n: u64,
-    ) -> Result<(), StoreError> {
-        Err(StoreError::InvalidInput(
-            "action decision authority unavailable",
-        ))
+        put: &V4ProfilePut,
+        now: u64,
+    ) -> Result<V4ProfileRevision, StoreError> {
+        put.validate()
+            .map_err(|_| StoreError::InvalidInput("profile put"))?;
+        self.v4_put_permission_profile(&put.profile, now)?;
+        let document = serde_json::to_string(&put.profile)?;
+        let digest = Sha256::digest(document.as_bytes())
+            .iter()
+            .fold(String::with_capacity(64), |mut out, b| {
+                use std::fmt::Write;
+                let _ = write!(out, "{b:02x}");
+                out
+            });
+        {
+            let conn = self.conn.lock().expect("lock");
+            let current: Option<i64> = conn
+                .query_row(
+                    "SELECT revision FROM v4_profile_revisions WHERE profile_id=?1",
+                    params![put.profile.profile_id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            let revision = match (current, put.expected_revision) {
+                (None, None) => 1i64,
+                (Some(rev), Some(expected)) if rev as u64 == expected => rev + 1,
+                (Some(_), _) | (None, Some(_)) => return Err(StoreError::AssistantConflict),
+            };
+            if current.is_none() {
+                conn.execute(
+                    "INSERT INTO v4_profile_revisions(profile_id, revision, digest, revocation_epoch, updated_at_ms)
+                     VALUES (?1,?2,?3,0,?4)",
+                    params![put.profile.profile_id, revision, digest, super::ms(now)?],
+                )?;
+            } else {
+                conn.execute(
+                    "UPDATE v4_profile_revisions SET revision=?2, digest=?3, updated_at_ms=?4 WHERE profile_id=?1",
+                    params![put.profile.profile_id, revision, digest, super::ms(now)?],
+                )?;
+            }
+        }
+        self.v4_profile_revision(&put.profile.profile_id)
     }
 }
 

@@ -295,7 +295,7 @@
       "id": "retained-plan-reconciliation",
       "milestone": "baseline",
       "owner": "Abbey maintainer",
-      "status": "open",
+      "status": "complete",
       "acceptance": [
         "Audit retained completion/consolidation/desktop plans for obligations absent from the canonical workflow ledger; record each inclusion or explicit supersession without deleting historical checkboxes",
         "Capture source file modes and exact command environment in addition to byte hashes; verify isolated sibling-directory candidate equivalence before treating prior consolidation work as qualified",
@@ -324,6 +324,21 @@
           "refs": [
             "docs/verification/2026-10-22-completion-review-fixes.md",
             "docs/verification/2026-10-22-completion-review-fixes/final-gate-results.json"
+          ]
+        },
+        "source": {
+          "status": "passed",
+          "refs": [
+            "tools/source_manifest.py",
+            "tools/tests/test_gate_scope.py",
+            "docs/verification/2026-12-10-retained-plan-reconciliation.md"
+          ]
+        },
+        "automated": {
+          "status": "passed",
+          "refs": [
+            "docs/verification/2026-12-10-retained-plan-reconciliation.md",
+            "python3 tools/check_completion.py"
           ]
         }
       },
@@ -465,6 +480,43 @@
             "src/app_core/v4/conversation.rs",
             "src/app_core/v4/admin.rs",
             "tests/app_core_v4_contract.rs"
+          ]
+        },
+        "durable_tasks": {
+          "status": "passed",
+          "refs": [
+            "docs/verification/2026-12-10-runtime-contracts-tasks.md",
+            "src/runtime/store/v4_tasks.rs"
+          ]
+        },
+        "durable_automations": {
+          "status": "passed",
+          "refs": [
+            "docs/verification/2026-12-10-runtime-contracts-authority.md",
+            "src/runtime/store/v4_automations.rs",
+            "runtime::store::v4::automations::tests"
+          ]
+        },
+        "durable_actions_events": {
+          "status": "passed",
+          "refs": [
+            "src/runtime/store/v4_actions.rs",
+            "src/runtime/store/v4_events.rs"
+          ]
+        },
+        "v3_poll_events": {
+          "status": "passed",
+          "refs": [
+            "src/runtime/migration_13_v3_poll_events.sql",
+            "daemon::runtime_v3::tests::poll_events_first_page_watermark_is_bound_to_the_exact_query"
+          ]
+        },
+        "served_v4_admin": {
+          "status": "passed",
+          "refs": [
+            "src/daemon/runtime_v4.rs",
+            "src/daemon/client/v4/admin.rs",
+            "daemon::runtime_v4::tests::served_v4_capabilities_have_no_refused_commands"
           ]
         }
       },
@@ -673,14 +725,31 @@
       "id": "identity-recovery-flake",
       "milestone": "correctness",
       "owner": "Abbey runtime maintainer",
-      "status": "open",
+      "status": "complete",
       "acceptance": [
         "Reproduce or retain the exact historical recovery failure; serial/parallel and load fixtures discriminate journal ownership without attributing an unobserved cause"
       ],
       "todos": [
         "**Flaky test observed 2026-08-09 in Phase 4B.5's own suite \u2014 not yet diagnosed:**"
       ],
-      "evidence": {},
+      "evidence": {
+        "source": {
+          "status": "passed",
+          "refs": [
+            "docs/verification/2026-12-10-identity-recovery-flake/README.md",
+            "tests/conversation_identity_cutover.rs::shared_state_control_reproduces_the_missing_pending_marker_symptom",
+            "tests/conversation_identity_cutover.rs::the_pending_marker_observer_uses_the_recovery_paths_rule"
+          ]
+        },
+        "automated": {
+          "status": "passed",
+          "refs": [
+            "docs/verification/2026-12-10-identity-recovery-flake/serial/runs.jsonl",
+            "docs/verification/2026-12-10-identity-recovery-flake/parallel/runs.jsonl",
+            "docs/verification/2026-12-10-identity-recovery-flake/load/runs.jsonl"
+          ]
+        }
+      },
       "required_evidence": [
         "source",
         "automated"
@@ -777,7 +846,7 @@
       "id": "wire-vocabularies",
       "milestone": "correctness",
       "owner": "Abbey protocol maintainer",
-      "status": "implemented",
+      "status": "complete",
       "acceptance": [
         "Bump affected v1/v3 schemas, reject old clients before changed claim/model vocabularies, update canonical claim boundaries and generated wire samples"
       ],
@@ -820,7 +889,7 @@
       "id": "evidence-channels",
       "milestone": "correctness",
       "owner": "Abbey claims maintainer",
-      "status": "implemented",
+      "status": "complete",
       "acceptance": [
         "Channel-specific failed/expired evidence preserves independently verified local channels; registry schema and sync tests pin the representation"
       ],
@@ -861,7 +930,7 @@
       "id": "provider-model-switch",
       "milestone": "correctness",
       "owner": "Abbey TUI maintainer",
-      "status": "implemented",
+      "status": "complete",
       "acceptance": [
         "Every cross-provider transition selects/persists a valid default, same-provider selection preserves explicit model, and failed persistence leaves identity unchanged"
       ],
@@ -932,14 +1001,30 @@
       "id": "portable-ollama-probe",
       "milestone": "correctness",
       "owner": "Abbey process maintainer and Windows acceptance owner",
-      "status": "open",
+      "status": "in_progress",
       "acceptance": [
         "Readiness uses bounded portable capture off Unix and passes native success/missing tag/timeout/overflow fixtures on Windows"
       ],
       "todos": [
         "**The Ollama readiness probe is unavailable off Unix** (#99 \"Probe Ollama"
       ],
-      "evidence": {},
+      "evidence": {
+        "source": {
+          "status": "passed",
+          "refs": [
+            "src/agent/ollama_probe.rs",
+            "src/agent/bounded_capture.rs::bounded_capture_with_deadline"
+          ]
+        },
+        "focused_tests": {
+          "status": "passed",
+          "refs": [
+            "agent::bounded_capture::tests::a_child_that_outlives_its_deadline_is_stopped_and_reported_timed_out",
+            "agent::backend::tests::portable_ollama_probe_checks_the_exact_requested_tag",
+            "agent::backend::tests::portable_ollama_probe_treats_a_timeout_as_indeterminate"
+          ]
+        }
+      },
       "required_evidence": [
         "source",
         "automated"
@@ -987,7 +1072,7 @@
       "id": "voice-claim-boundary",
       "milestone": "correctness",
       "owner": "Abbey claims maintainer",
-      "status": "implemented",
+      "status": "complete",
       "acceptance": [
         "Revalidate corrected registry and generated docs against dispatch: portable adapters are non-macOS only; macOS failure has no portable fallback"
       ],
@@ -1055,7 +1140,7 @@
       "id": "corpus-golden-vectors",
       "milestone": "correctness",
       "owner": "Abbey and ABI corpus maintainers",
-      "status": "implemented",
+      "status": "complete",
       "acceptance": [
         "Compute and independently compare canonical bytes and expected corpus digests; altered expected values cannot return Valid"
       ],
@@ -1096,7 +1181,7 @@
       "id": "synthetic-guild-correctness",
       "milestone": "correctness",
       "owner": "Abbey synthetic-engine maintainer",
-      "status": "implemented",
+      "status": "complete",
       "acceptance": [
         "No empty advertised alternatives, overwrite absence preserved in rollback, visibility digest binds bot authority, JSON is bounded before allocation, cyclic parent graphs refused"
       ],
@@ -1134,7 +1219,7 @@
       "id": "accelerator-install-isolation",
       "milestone": "platforms",
       "owner": "Abbey installer maintainer",
-      "status": "implemented",
+      "status": "complete",
       "acceptance": [
         "Safe/personal installed accelerator layouts cannot replace each other; staged/published verification and rollback fixtures preserve prior bytes"
       ],

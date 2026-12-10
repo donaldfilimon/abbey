@@ -22,6 +22,14 @@ mod context;
 
 #[path = "v4_admin.rs"]
 mod admin;
+#[path = "v4_tasks.rs"]
+mod tasks;
+#[path = "v4_automations.rs"]
+mod automations;
+#[path = "v4_actions.rs"]
+mod actions;
+#[path = "v4_events.rs"]
+mod events;
 #[path = "v4_turn.rs"]
 mod turn;
 
@@ -73,6 +81,8 @@ impl RuntimeStore {
         &self,
         query: &V4ConversationQuery,
     ) -> Result<V4ConversationPage, StoreError> {
+        // Listing already applies `query.search` when present; keep search as
+        // that filtered page so advertised SearchConversations is not a no-op.
         self.v4_list_conversations(query)
     }
 

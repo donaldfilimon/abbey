@@ -3,8 +3,9 @@
 //! Only bounded safe tool inventory/invocation, one default-edition exact-call
 //! memory mutation plus approve/deny/cancel transitions, startup-bound fixed-route
 //! model inventory, optional signed local-model lifecycle and exact inference,
-//! exact stable-ID claim reads, and one sanitized summary-only memory space are
-//! representable here. Training, worker, and polling grants remain absent.
+//! exact stable-ID claim reads, one sanitized summary-only memory space, and
+//! durable PollEvents pages with query-bound watermarks are representable here.
+//! Training and worker grants remain absent.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -121,6 +122,7 @@ impl V3RuntimeAuthority {
             available.push(V3Capability::ManageModels);
         }
         available.push(V3Capability::ReadClaimsById);
+        available.push(V3Capability::PollEvents);
         if model_lifecycle.is_some() {
             available.push(V3Capability::InferModels);
         }
@@ -228,6 +230,11 @@ impl V3RuntimeAuthority {
                 claim.validate().map_err(|_| internal_failure())?;
                 Ok(V3Event::Claim(claim))
             }
+            V3Command::PollEvents(page) => match self.store.v3_poll_events(&page) {
+                Ok(events) => Ok(V3Event::Events(events)),
+                Err(StoreError::InvalidInput(_)) => Err(invalid_command_failure()),
+                Err(_) => Err(internal_failure()),
+            },
             _ => Err(capability_denied_failure()),
         }
     }

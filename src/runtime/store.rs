@@ -28,6 +28,7 @@ mod projection;
 mod records;
 mod tool_approval;
 mod tool_execution;
+mod v3_poll;
 mod v4;
 
 pub use audit::{AuditEvent, AuditMetadata, NewAuditEvent};

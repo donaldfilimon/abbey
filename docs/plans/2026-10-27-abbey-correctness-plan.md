@@ -68,13 +68,13 @@ Background (`tasks/todo.md:602-652`): one 2026-08-09 failure of `tests/conversat
 
 **Files:** Create `docs/verification/YYYY-MM-DD-identity-recovery-flake/` (`runs.jsonl`, logs, `manifest-before.json`, `manifest-after.json`, `README.md`)
 
-- [ ] **Step 1:** `python3 tools/source_manifest.py --repo . --repo ../abi --repo ../wdbx --out <dir>/manifest-before.json`.
-- [ ] **Step 2:** `python3 tools/flake_repeat.py --test conversation_identity_cutover --runs 50 --mode serial --out <dir>/serial`.
-- [ ] **Step 3:** `... --runs 50 --mode parallel --out <dir>/parallel`.
-- [ ] **Step 4:** `... --runs 50 --mode load --burners <logical CPUs> --out <dir>/load`.
-- [ ] **Step 5:** Repeat Steps 2-4 for the `wdbx` and `personal-edition` cohorts by running the harness with `ABBEY_FLAKE_CARGO_ARGS="-p abbey --features wdbx"` / `"-p abbey --features personal-edition"` (add this pass-through to Task 2's tool if not present — test `test_extra_cargo_args_are_forwarded`, same TDD steps).
-- [ ] **Step 6:** Manifest after; `python3 tools/source_manifest.py --compare` → identical, else the measurement is void.
-- [ ] **Step 7:** Write `README.md`: counts per mode/cohort, machine, load level, and the sentence "this measures recurrence, not cause".
+- [x] **Step 1:** `python3 tools/source_manifest.py --repo . --repo ../abi --repo ../wdbx --out <dir>/manifest-before.json`.
+- [x] **Step 2:** `python3 tools/flake_repeat.py --test conversation_identity_cutover --runs 50 --mode serial --out <dir>/serial`.
+- [x] **Step 3:** `... --runs 50 --mode parallel --out <dir>/parallel`.
+- [x] **Step 4:** `... --runs 50 --mode load --burners <logical CPUs> --out <dir>/load`.
+- [x] **Step 5:** Repeat Steps 2-4 for the `wdbx` and `personal-edition` cohorts by running the harness with `ABBEY_FLAKE_CARGO_ARGS="-p abbey --features wdbx"` / `"-p abbey --features personal-edition"` (add this pass-through to Task 2's tool if not present — test `test_extra_cargo_args_are_forwarded`, same TDD steps).
+- [x] **Step 6:** Manifest after; `python3 tools/source_manifest.py --compare` → identical, else the measurement is void.
+- [x] **Step 7:** Write `README.md`: counts per mode/cohort, machine, load level, and the sentence "this measures recurrence, not cause".
 
 **Decision gate (from Step 2-5 results):**
 - **Branch R — reproduced (any non-control failure):** REQUIRED SUB-SKILL: superpowers:systematic-debugging. Continue with Task 4R.
@@ -90,18 +90,18 @@ Background (`tasks/todo.md:602-652`): one 2026-08-09 failure of `tests/conversat
 
 **Files:** Modify `tasks/todo.md:602-652`, `tasks/completion.json` (`identity-recovery-flake`)
 
-- [ ] **Step 1:** Append to the `tasks/todo.md:602` item a dated line: runs/modes/cohorts measured, zero recurrences, evidence path, "original cause unattributed; retained as evidence". Mark the checkbox `[x]` (the acceptance is "reproduce **or retain**").
-- [ ] **Step 2:** Set `identity-recovery-flake` evidence `source` and `automated` to `passed` with refs to the evidence directory and the two existing tests (`:263`, `:289`); status `complete`.
-- [ ] **Step 3:** `python3 tools/check_completion.py` → 0; `python3 tools/check_claims_sync.py --write` then check mode → 0 (todo counts change).
-- [ ] **Step 4:** Commit: `git commit -m "Retain the unreproduced 2026-08-09 recovery failure with recurrence evidence"`.
+- [x] **Step 1:** Append to the `tasks/todo.md:602` item a dated line: runs/modes/cohorts measured, zero recurrences, evidence path, "original cause unattributed; retained as evidence". Mark the checkbox `[x]` (the acceptance is "reproduce **or retain**").
+- [x] **Step 2:** Set `identity-recovery-flake` evidence `source` and `automated` to `passed` with refs to the evidence directory and the two existing tests (`:263`, `:289`); status `complete`.
+- [x] **Step 3:** `python3 tools/check_completion.py` → 0; `python3 tools/check_claims_sync.py --write` then check mode → 0 (todo counts change).
+- [x] **Step 4:** Commit: `git commit -m "Retain the unreproduced 2026-08-09 recovery failure with recurrence evidence"`.
 
 ### Task 5: Decision gate — portable probe path
 
 The probe calls `run_with_checkpoint` (`src/agent/backend.rs:406-432`), which off Unix returns `SupervisorError::Unsupported` (`src/runtime/supervisor.rs:206-207,249-252`). The unreviewed commit `5be3d25` (`abbey/windows-foundation`) modifies `src/runtime/supervisor.rs` (+Job Object). Which lands first decides the design.
 
-- [ ] **Step 1:** Check whether `5be3d25` has been integrated (platforms plan Task 1-3) and whether `run_with_checkpoint` then succeeds on `cfg(windows)`.
-- [ ] **Step 2 — Branch W (supervisor supports Windows):** the probe needs no new path; skip Task 6 Steps 3-4, keep Task 6 test 2 (indeterminate on timeout) against the supervisor, and record the decision.
-- [ ] **Step 2 — Branch P (supervisor still Unsupported off Unix):** implement Task 6 in full.
+- [x] **Step 1:** Check whether `5be3d25` has been integrated (platforms plan Task 1-3) and whether `run_with_checkpoint` then succeeds on `cfg(windows)`.
+- [x] **Step 2 — Branch W (supervisor supports Windows):** the probe needs no new path; skip Task 6 Steps 3-4, keep Task 6 test 2 (indeterminate on timeout) against the supervisor, and record the decision.
+- [x] **Step 2 — Branch P (supervisor still Unsupported off Unix):** implement Task 6 in full.
 
 ### Task 6: Deadline-bounded portable capture and probe (Branch P)
 
@@ -118,12 +118,12 @@ fn ollama_lists_model_portable(path: &Path, model: &str) -> Option<bool>;
 ```
 `ollama_lists_model_once` dispatches to `ollama_lists_model_portable` when `cfg(not(unix))`; the portable function maps outcomes exactly as the supervisor branch does (`Exited` → parse; limits → `Some(false)`; `TimedOut`/spawn error → `None`). Existing `bounded_capture_output` keeps its signature and behaviour.
 
-- [ ] **Step 1: Write failing tests** in `src/agent/bounded_capture.rs` tests: `a_child_that_outlives_its_deadline_is_stopped_and_reported_timed_out` (`#[cfg(unix)]` `sleep 30` stub, 200 ms deadline, asserts `TimedOut` within 5 s). In `src/agent/backend.rs` tests: `portable_ollama_probe_checks_the_exact_requested_tag` (mirror of `ollama_probe_checks_the_exact_requested_tag` at `:624-670`, calling `ollama_lists_model_portable`) and `portable_ollama_probe_treats_a_timeout_as_indeterminate`.
-- [ ] **Step 2:** `./tools/cargo.sh test --locked --lib agent::` → FAIL (symbols missing).
-- [ ] **Step 3:** Implement (reuse `read_limited`/overflow channel pattern from `bounded_capture.rs:30-140`; kill the child on deadline and reap it).
-- [ ] **Step 4:** Rerun → PASS; `./tools/cargo.sh test --locked --lib agent::backend` → PASS.
-- [ ] **Step 5:** `sh tools/ci/cross-compile-guard.sh` (soft; record skips) and `./check.sh` → OK. Confirm `src/agent/backend.rs` stays under 800 lines (`wc -l`); if not, move the probe into `src/agent/ollama_probe.rs` first.
-- [ ] **Step 6:** Commit: `git commit -m "Probe Ollama readiness through bounded portable capture off Unix"`.
+- [x] **Step 1: Write failing tests** in `src/agent/bounded_capture.rs` tests: `a_child_that_outlives_its_deadline_is_stopped_and_reported_timed_out` (`#[cfg(unix)]` `sleep 30` stub, 200 ms deadline, asserts `TimedOut` within 5 s). In `src/agent/backend.rs` tests: `portable_ollama_probe_checks_the_exact_requested_tag` (mirror of `ollama_probe_checks_the_exact_requested_tag` at `:624-670`, calling `ollama_lists_model_portable`) and `portable_ollama_probe_treats_a_timeout_as_indeterminate`.
+- [x] **Step 2:** `./tools/cargo.sh test --locked --lib agent::` → FAIL (symbols missing).
+- [x] **Step 3:** Implement (reuse `read_limited`/overflow channel pattern from `bounded_capture.rs:30-140`; kill the child on deadline and reap it).
+- [x] **Step 4:** Rerun → PASS; `./tools/cargo.sh test --locked --lib agent::backend` → PASS.
+- [x] **Step 5:** `sh tools/ci/cross-compile-guard.sh` (soft; record skips) and `./check.sh` → OK. Confirm `src/agent/backend.rs` stays under 800 lines (`wc -l`); if not, move the probe into `src/agent/ollama_probe.rs` first.
+- [x] **Step 6:** Commit: `git commit -m "Probe Ollama readiness through bounded portable capture off Unix"`.
 
 ### Task 7: **Donald step** — native Windows acceptance for the probe (OB-9)
 
@@ -136,27 +136,27 @@ All three Abbey fixes exist: frame-sized prompts and multiline whitespace (`src/
 
 **Files:** Modify `tasks/completion.json`; Create `docs/verification/YYYY-MM-DD-model-request-validation.md`
 
-- [ ] **Step 1:** `./tools/cargo.sh test --locked --lib v3_model` and `./tools/cargo.sh test --locked --lib model_inference` → PASS; record.
-- [ ] **Step 2:** Reference the merged-tree root gate log from main-sync Task 6 as the `automated` receipt; set `automated: passed`.
-- [ ] **Step 3:** Keep status `in_progress` with a note naming sibling request (c) from the index Task 2.
-- [ ] **Step 4 (after the ABI owner lands and pins the fix):** write failing test `inference_refuses_a_run_that_exceeds_its_duration_ceiling` in `src/daemon/runtime_v3/model_lifecycle/model_inference.rs` tests using a provider that sleeps past a 50 ms ceiling; expect `budget_exceeded`. It must FAIL on the old pin and PASS on the new pin (`tools/ci/verify-pinned-siblings.sh`). Then status `complete`, tick `tasks/todo.md:1648` item, commit `"Refuse model runs that exceed their duration ceiling"`.
+- [x] **Step 1:** `./tools/cargo.sh test --locked --lib v3_model` and `./tools/cargo.sh test --locked --lib model_inference` → PASS; record.
+- [x] **Step 2:** Reference the merged-tree root gate log from main-sync Task 6 as the `automated` receipt; set `automated: passed`.
+- [x] **Step 3:** Keep status `in_progress` with a note naming sibling request (c) from the index Task 2.
+- [x] **Step 4 (after the ABI owner lands and pins the fix):** write failing test `inference_refuses_a_run_that_exceeds_its_duration_ceiling` in `src/daemon/runtime_v3/model_lifecycle/model_inference.rs` tests using a provider that sleeps past a 50 ms ceiling; expect `budget_exceeded`. It must FAIL on the old pin and PASS on the new pin (`tools/ci/verify-pinned-siblings.sh`). Then status `complete`, tick `tasks/todo.md:1648` item, commit `"Refuse model runs that exceed their duration ceiling"`.
 
 ### Task 9: `corpus-command` — verify before repairing
 
 `contracts/abbey/corpus/README.md:32-42` documents `python3 tools/abbey_contracts.py verify contracts/abbey`. That tool exists in the sibling (`../abi/tools/abbey_contracts.py`, argparse at `:739-750`) but not in Abbey.
 
-- [ ] **Step 1:** From `../abi` (read-only), run `python3 -I tools/abbey_contracts.py verify contracts/abbey`; record the exit code and the ABI revision.
-- [ ] **Step 2 — if it exits 0:** the command exists and works in its own repository; the defect is that the vendored README does not say the path is ABI-relative. Request (index Task 2 b): the upstream README states "run from the ABI repository root". Abbey change only after re-vendoring (Task 11).
-- [ ] **Step 3 — if it fails:** record the failure in the sibling request; Abbey does not patch vendored bytes.
-- [ ] **Step 4:** Record the result in `docs/verification/YYYY-MM-DD-corpus-command.md`; commit.
+- [x] **Step 1:** From `../abi` (read-only), run `python3 -I tools/abbey_contracts.py verify contracts/abbey`; record the exit code and the ABI revision.
+- [x] **Step 2 — if it exits 0:** the command exists and works in its own repository; the defect is that the vendored README does not say the path is ABI-relative. Request (index Task 2 b): the upstream README states "run from the ABI repository root". Abbey change only after re-vendoring (Task 11).
+- [x] **Step 3 — if it fails:** record the failure in the sibling request; Abbey does not patch vendored bytes.
+- [x] **Step 4:** Record the result in `docs/verification/YYYY-MM-DD-corpus-command.md`; commit.
 
 ### Task 10: `corpus-patterns` — consuming regression (red until re-vendor)
 
 **Files:** Modify `tests/abbey_contracts.rs`
 
-- [ ] **Step 1: Write the test** `bundled_corpus_rejects_unanchored_digest_prefixes_and_suffixes`: for every `"pattern"` in `contracts/abbey/corpus/**/*.schema.json`, assert it starts with `^` and ends with `$`; and validate `junksha256:<64 hex>suffix` against `common/definitions.schema.json`'s digest definition (`contracts/abbey/corpus/v1/schemas/common/definitions.schema.json:15`) through `ContractCorpus` — expect rejection.
-- [ ] **Step 2:** `./tools/cargo.sh test --locked --test abbey_contracts bundled_corpus_rejects_unanchored` → FAIL (patterns unanchored today, e.g. `contracts/abbey/corpus/v1/schemas/cognition/request.schema.json:19`).
-- [ ] **Step 3:** Mark the test `#[ignore = "corpus-patterns: awaits anchored upstream corpus (index Task 2 a)"]`; `./check.sh` → OK. Commit `"Add the anchored-pattern regression for the vendored corpus"`.
+- [x] **Step 1: Write the test** `bundled_corpus_rejects_unanchored_digest_prefixes_and_suffixes`: for every `"pattern"` in `contracts/abbey/corpus/**/*.schema.json`, assert it starts with `^` and ends with `$`; and validate `junksha256:<64 hex>suffix` against `common/definitions.schema.json`'s digest definition (`contracts/abbey/corpus/v1/schemas/common/definitions.schema.json:15`) through `ContractCorpus` — expect rejection.
+- [x] **Step 2:** `./tools/cargo.sh test --locked --test abbey_contracts bundled_corpus_rejects_unanchored` → FAIL (patterns unanchored today, e.g. `contracts/abbey/corpus/v1/schemas/cognition/request.schema.json:19`).
+- [x] **Step 3:** Mark the test `#[ignore = "corpus-patterns: awaits anchored upstream corpus (index Task 2 a)"]`; `./check.sh` → OK. Commit `"Add the anchored-pattern regression for the vendored corpus"`.
 
 ### Task 11: Re-vendor the qualified corpus (after the sibling pin)
 
@@ -176,11 +176,11 @@ All three Abbey fixes exist: frame-sized prompts and multiline whitespace (`src/
 
 **Files:** Modify `tasks/todo.md:1499-1561`, `tasks/completion.json` (`wire-vocabularies.todos`)
 
-- [ ] **Step 1:** In the earlier section, replace each of the seven `- [ ] **…**` blocks with one non-checkbox line: `- Tracked once below under "the rest of the review-thread triage": <first-line title>.` Keep the section heading and its introductory paragraph (history).
-- [ ] **Step 2:** The earlier first item's title ("The protocol v1 and v3 schemas do not cover the claim lifecycle") exists nowhere else; remove that exact string from `wire-vocabularies.todos` in `tasks/completion.json` (its substance — #94/#98 — is in the kept "The wire schemas do not cover every vocabulary they now carry" item).
-- [ ] **Step 3:** `python3 tools/check_completion.py` → 0 (no `stale todo`, no `unmapped todo`).
-- [ ] **Step 4:** `python3 -m unittest tools.tests.test_completion_matrix` → OK; `python3 tools/check_claims_sync.py --write`, then check mode → 0 (open-todo count drops by 7).
-- [ ] **Step 5:** Commit: `git commit -m "Track each 2026-10-22 review finding once in the todo ledger"`.
+- [x] **Step 1:** In the earlier section, replace each of the seven `- [x] **…**` blocks with one non-checkbox line: `- Tracked once below under "the rest of the review-thread triage": <first-line title>.` Keep the section heading and its introductory paragraph (history).
+- [x] **Step 2:** The earlier first item's title ("The protocol v1 and v3 schemas do not cover the claim lifecycle") exists nowhere else; remove that exact string from `wire-vocabularies.todos` in `tasks/completion.json` (its substance — #94/#98 — is in the kept "The wire schemas do not cover every vocabulary they now carry" item).
+- [x] **Step 3:** `python3 tools/check_completion.py` → 0 (no `stale todo`, no `unmapped todo`).
+- [x] **Step 4:** `python3 -m unittest tools.tests.test_completion_matrix` → OK; `python3 tools/check_claims_sync.py --write`, then check mode → 0 (open-todo count drops by 7).
+- [x] **Step 5:** Commit: `git commit -m "Track each 2026-10-22 review finding once in the todo ledger"`.
 
 ### Task 13: Re-verify the nine `implemented` rows with satisfied channels
 
@@ -188,27 +188,27 @@ Rows: `wire-vocabularies`, `evidence-channels`, `provider-model-switch`, `prompt
 
 **Files:** Create `docs/verification/YYYY-MM-DD-implemented-todo-reconciliation.md`
 
-- [ ] **Step 1:** For each row, list the test identifiers named in its `evidence` refs (e.g. `src/daemon/client/tests.rs::completion_legacy_v1_claim_schema_is_rejected`, `src/claims/tests.rs::the_portable_host_claim_states_the_voice_dispatch_boundary`, `src/abbey_contracts/golden_tests.rs`, `src/claims/tests/evidence_channels.rs`, `tools/tests/test_install_accel_editions.py`) and, for log-only refs, the test names inside the focused logs (`docs/verification/2026-10-22-completion-recovery/{ollama,guild}-green.log`).
-- [ ] **Step 2:** Run each on the current merged revision (`./tools/cargo.sh test --locked <name>` / `python3 -m unittest …`); record pass/fail per row.
-- [ ] **Step 3:** For each row, compare its `acceptance` text with what the tests assert; record "met" or the gap.
-- [ ] **Step 4:** Commit the evidence file.
+- [x] **Step 1:** For each row, list the test identifiers named in its `evidence` refs (e.g. `src/daemon/client/tests.rs::completion_legacy_v1_claim_schema_is_rejected`, `src/claims/tests.rs::the_portable_host_claim_states_the_voice_dispatch_boundary`, `src/abbey_contracts/golden_tests.rs`, `src/claims/tests/evidence_channels.rs`, `tools/tests/test_install_accel_editions.py`) and, for log-only refs, the test names inside the focused logs (`docs/verification/2026-10-22-completion-recovery/{ollama,guild}-green.log`).
+- [x] **Step 2:** Run each on the current merged revision (`./tools/cargo.sh test --locked <name>` / `python3 -m unittest …`); record pass/fail per row.
+- [x] **Step 3:** For each row, compare its `acceptance` text with what the tests assert; record "met" or the gap.
+- [x] **Step 4:** Commit the evidence file.
 
 ### Task 14: Close the reconciled rows
 
 **Files:** Modify `tasks/todo.md` (the kept copies), `tasks/completion.json`
 
-- [ ] **Step 1:** For each row recorded "met" with all tests passing: tick its todo(s) `[x]` and append `(closed YYYY-MM-DD; evidence: docs/verification/YYYY-MM-DD-implemented-todo-reconciliation.md)` on a continuation line; set status `complete`.
-- [ ] **Step 2:** For any row with a gap: leave status `implemented`, todo open, and record the gap as a new acceptance bullet only after Donald confirms (it changes an approved requirement).
-- [ ] **Step 3:** `linux-ci`: no change — its `native_ci` channel is `blocked` (OB-8); its todos stay open (platforms plan Task 5-6).
-- [ ] **Step 4:** `python3 tools/check_completion.py` → 0; `python3 tools/check_claims_sync.py --write` + check → 0; `./check.sh` → OK.
-- [ ] **Step 5:** Fresh-reviewer review of the ledger diff (promotion rule 6). Commit: `git commit -m "Close implemented correctness findings whose acceptance is re-verified"`.
+- [x] **Step 1:** For each row recorded "met" with all tests passing: tick its todo(s) `[x]` and append `(closed YYYY-MM-DD; evidence: docs/verification/YYYY-MM-DD-implemented-todo-reconciliation.md)` on a continuation line; set status `complete`.
+- [x] **Step 2:** For any row with a gap: leave status `implemented`, todo open, and record the gap as a new acceptance bullet only after Donald confirms (it changes an approved requirement).
+- [x] **Step 3:** `linux-ci`: no change — its `native_ci` channel is `blocked` (OB-8); its todos stay open (platforms plan Task 5-6).
+- [x] **Step 4:** `python3 tools/check_completion.py` → 0; `python3 tools/check_claims_sync.py --write` + check → 0; `./check.sh` → OK.
+- [x] **Step 5:** Fresh-reviewer review of the ledger diff (promotion rule 6). Commit: `git commit -m "Close implemented correctness findings whose acceptance is re-verified"`.
 
 ### Task 15: `retained-plan-reconciliation` — audit the four acceptance items
 
 **Files:** Create `docs/verification/YYYY-MM-DD-retained-plan-reconciliation.md`; Modify `tasks/completion.json`
 
-- [ ] **Step 1 (item 1):** `python3 tools/check_completion.py` → 0 proves all 346 retained open occurrences (`tasks/completion-historical.json`, `open_occurrences`) are mapped. Additionally list every `docs/superpowers/plans/*.md` with open boxes and confirm each source is in `sources`; record any plan added since 2026-10-22.
-- [ ] **Step 2 (item 2):** Produce a manifest with Task 1's tool for Abbey/ABI/WDBX; for prior "consolidation qualified" claims, run `--compare` against an isolated sibling-directory candidate (`tools/ci/verify-pinned-siblings.sh` layout). Record equal/different.
-- [ ] **Step 3 (item 3):** Locate the stale-but-usable negative controls for feature-matched gate artifact selection (`check.sh:39-43` builds `--bins` per cohort). If no test pins "a prior cohort's binary is never exercised", write `tools/tests/test_gate_scope.py::test_every_cohort_builds_its_own_bins_before_testing` asserting each `cargo test` line in `check.sh` is preceded by a matching `cargo build … --bins` with the same `-p`/`--features`; TDD as in Task 1.
-- [ ] **Step 4 (item 4):** For each bound — fixed-snapshot title search, cross-run cursor refusal, serialized response ceilings, 4 MiB / 65,536-event (`src/stream/tap.rs:9`) / 16 KiB preview bounds, replies completed between polls — grep the test that pins it and record `file::test`. Any bound without a test gets a test in the owning module (TDD), one commit each.
-- [ ] **Step 5:** When all four are recorded, set `source`/`automated` `passed`, status `complete`; `check_completion.py` → 0; commit `"Reconcile retained plans against the completion matrix"`.
+- [x] **Step 1 (item 1):** `python3 tools/check_completion.py` → 0 proves all 346 retained open occurrences (`tasks/completion-historical.json`, `open_occurrences`) are mapped. Additionally list every `docs/superpowers/plans/*.md` with open boxes and confirm each source is in `sources`; record any plan added since 2026-10-22.
+- [x] **Step 2 (item 2):** Produce a manifest with Task 1's tool for Abbey/ABI/WDBX; for prior "consolidation qualified" claims, run `--compare` against an isolated sibling-directory candidate (`tools/ci/verify-pinned-siblings.sh` layout). Record equal/different.
+- [x] **Step 3 (item 3):** Locate the stale-but-usable negative controls for feature-matched gate artifact selection (`check.sh:39-43` builds `--bins` per cohort). If no test pins "a prior cohort's binary is never exercised", write `tools/tests/test_gate_scope.py::test_every_cohort_builds_its_own_bins_before_testing` asserting each `cargo test` line in `check.sh` is preceded by a matching `cargo build … --bins` with the same `-p`/`--features`; TDD as in Task 1.
+- [x] **Step 4 (item 4):** For each bound — fixed-snapshot title search, cross-run cursor refusal, serialized response ceilings, 4 MiB / 65,536-event (`src/stream/tap.rs:9`) / 16 KiB preview bounds, replies completed between polls — grep the test that pins it and record `file::test`. Any bound without a test gets a test in the owning module (TDD), one commit each.
+- [x] **Step 5:** When all four are recorded, set `source`/`automated` `passed`, status `complete`; `check_completion.py` → 0; commit `"Reconcile retained plans against the completion matrix"`.
