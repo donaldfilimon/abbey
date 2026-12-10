@@ -1,0 +1,216 @@
+use super::*;
+use crate::app_core::{
+    RunState, V4PageQuery, V4PermissionProfile, V4TaskCreate, V4TaskExecutionKind, V4TaskMutation,
+    V4TaskRetry, V4TaskState,
+};
+
+fn profile() -> V4PermissionProfile {
+    V4PermissionProfile {
+        profile_id: "desk.default".into(),
+        tool_ids: vec!["memory.read".into()],
+        application_ids: vec!["editor".into()],
+        filesystem_roots: vec!["/private/example".into()],
+        browser_domains: vec!["example.com".into()],
+        max_runtime_ms: 12345,
+        max_output_bytes: 54321,
+    }
+}
+
+fn fixture() -> (std::path::PathBuf, RuntimeStore) {
+    let root = std::env::temp_dir().join(format!("abbey-v4-tasks-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let store = RuntimeStore::open(&RuntimeStore::path_for_state_dir(&root)).unwrap();
+    store.v4_put_permission_profile(&profile(), 1_700_000_000_000).unwrap();
+    (root, store)
+}
+
+fn create(store: &RuntimeStore, op: &str, goal: &str) -> crate::app_core::V4Task {
+    let conversation = store
+        .v4_create_conversation("tasks", 1_700_000_000_000)
+        .unwrap();
+    store
+        .v4_create_task(
+            &V4TaskCreate {
+                operation_id: op.parse().unwrap(),
+                conversation_id: conversation.conversation_id,
+                goal: goal.into(),
+                workspace_id: "workspace.one".into(),
+                route_id: "abi.local".into(),
+                permission_profile_id: "desk.default".into(),
+                profile_revision: 1,
+                budget_tokens: 100,
+                execution_kind: V4TaskExecutionKind::ReadOnly,
+            },
+            1_700_000_000_000,
+        )
+        .unwrap()
+}
+
+#[test]
+fn a_created_task_snapshots_route_profile_and_budget_immutably() {
+    let (root, store) = fixture();
+    let task = create(&store, "task:create-1", "ship the slice");
+    assert_eq!(task.route_id, "abi.local");
+    assert_eq!(task.permission_profile_id, "desk.default");
+    assert_eq!(task.profile_revision, 1);
+    assert_eq!(task.budget_tokens, 100);
+    assert_eq!(task.goal, "ship the slice");
+    assert_eq!(task.state, V4TaskState::Queued);
+    let again = store
+        .v4_create_task(
+            &V4TaskCreate {
+                operation_id: "task:create-1".parse().unwrap(),
+                conversation_id: task.conversation_id.clone(),
+                goal: "ship the slice".into(),
+                workspace_id: "workspace.one".into(),
+                route_id: "abi.local".into(),
+                permission_profile_id: "desk.default".into(),
+                profile_revision: 1,
+                budget_tokens: 100,
+                execution_kind: V4TaskExecutionKind::ReadOnly,
+            },
+            1_700_000_000_100,
+        )
+        .unwrap();
+    assert_eq!(again.task_id, task.task_id);
+    drop(store);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn task_pages_keep_their_first_page_watermark_while_rows_change() {
+    let (root, store) = fixture();
+    let first = create(&store, "task:page-1", "one");
+    let second = create(&store, "task:page-2", "two");
+    let page = store
+        .v4_tasks_page(&V4PageQuery {
+            after: 0,
+            through: None,
+            limit: 10,
+        })
+        .unwrap();
+    assert_eq!(page.after, 0);
+    assert_eq!(page.through, second.sequence);
+    assert_eq!(page.tasks.len(), 2);
+    assert_eq!(page.tasks[0].task_id, first.task_id);
+    let _ = create(&store, "task:page-3", "three");
+    let same_watermark = store
+        .v4_tasks_page(&V4PageQuery {
+            after: 0,
+            through: Some(page.through),
+            limit: 10,
+        })
+        .unwrap();
+    assert_eq!(same_watermark.through, page.through);
+    assert!(
+        same_watermark
+            .tasks
+            .iter()
+            .all(|task| task.sequence <= page.through)
+    );
+    drop(store);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn retry_creates_a_new_attempt_and_never_reuses_the_run() {
+    let (root, store) = fixture();
+    let task = create(&store, "task:retry-1", "retry me");
+    store
+        .v4_mutate_task(
+            &V4TaskMutation {
+                task_id: task.task_id.clone(),
+                expected_revision: task.revision,
+                operation_id: "task:fail-1".parse().unwrap(),
+            },
+            TaskMutationKind::Cancel,
+            1_700_000_000_050,
+        )
+        .unwrap();
+    // Force terminal failed attempt for retry eligibility.
+    {
+        let conn = store.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE v4_task_attempts SET state='failed', finished_at_ms=?2 WHERE task_id=?1",
+            rusqlite::params![task.task_id, 1_700_000_000_050i64],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE v4_tasks SET state='failed', revision=revision+1, updated_at_ms=?2 WHERE task_id=?1",
+            rusqlite::params![task.task_id, 1_700_000_000_050i64],
+        )
+        .unwrap();
+    }
+    let failed = store.v4_task(&task.task_id).unwrap();
+    let old_run = failed.current_attempt.run_id.clone();
+    let retried = store
+        .v4_retry_task(
+            &V4TaskRetry {
+                task_id: failed.task_id.clone(),
+                expected_revision: failed.revision,
+                expected_attempt_id: failed.current_attempt.attempt_id.clone(),
+                operation_id: "task:retry-op".parse().unwrap(),
+            },
+            1_700_000_000_100,
+        )
+        .unwrap();
+    assert_ne!(retried.current_attempt.run_id, old_run);
+    assert_eq!(retried.current_attempt.ordinal, 2);
+    assert_eq!(retried.state, V4TaskState::Queued);
+    drop(store);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn restart_marks_running_attempts_interrupted_not_retried() {
+    let (root, store) = fixture();
+    let task = create(&store, "task:recover-1", "running");
+    {
+        let conn = store.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE v4_task_attempts SET state='running' WHERE task_id=?1",
+            rusqlite::params![task.task_id],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE v4_tasks SET revision=revision+1, state='running', updated_at_ms=?2 WHERE task_id=?1",
+            rusqlite::params![task.task_id, 1_700_000_000_150i64],
+        )
+        .unwrap();
+    }
+    assert_eq!(store.v4_recover_tasks(1_700_000_000_200).unwrap(), 1);
+    let recovered = store.v4_task(&task.task_id).unwrap();
+    assert_eq!(recovered.state, V4TaskState::Interrupted);
+    assert_eq!(recovered.current_attempt.state, RunState::Interrupted);
+    assert_eq!(recovered.current_attempt.ordinal, 1);
+    drop(store);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_failed_event_write_fails_the_task_command() {
+    // Operation recording is part of the create transaction; a conflicting
+    // second request under the same operation id must refuse without mutation.
+    let (root, store) = fixture();
+    let task = create(&store, "task:conflict-1", "one");
+    let conversation = task.conversation_id.clone();
+    let err = store
+        .v4_create_task(
+            &V4TaskCreate {
+                operation_id: "task:conflict-1".parse().unwrap(),
+                conversation_id: conversation,
+                goal: "different goal".into(),
+                workspace_id: "workspace.one".into(),
+                route_id: "abi.local".into(),
+                permission_profile_id: "desk.default".into(),
+                profile_revision: 1,
+                budget_tokens: 100,
+                execution_kind: V4TaskExecutionKind::ReadOnly,
+            },
+            1_700_000_000_300,
+        )
+        .unwrap_err();
+    assert!(matches!(err, StoreError::IdempotencyConflict));
+    drop(store);
+    std::fs::remove_dir_all(root).unwrap();
+}

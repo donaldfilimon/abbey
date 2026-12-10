@@ -8,8 +8,8 @@ use super::super::{RuntimeStore, StoreError};
 #[allow(unused_imports)]
 use crate::app_core::V4ResourceQuery; // prepared for future admin queries
 use crate::app_core::{
-    V4Automation, V4AutomationPage, V4AutomationUpsert, V4ConversationQuery, V4PermissionProfile,
-    V4Task, V4TaskCreate, V4TaskPage,
+    V4Automation, V4AutomationPage, V4AutomationUpsert, V4ConversationQuery, V4PageQuery,
+    V4PermissionProfile, V4TaskPage,
 };
 use rusqlite::{OptionalExtension, params};
 const MAX_PROFILE_DOCUMENT_BYTES: usize = 65_536;
@@ -50,12 +50,17 @@ impl RuntimeStore {
         }
         Ok(profile)
     }
-    pub(crate) fn v4_tasks(&self, _p: &V4ConversationQuery) -> Result<V4TaskPage, StoreError> {
-        Err(StoreError::InvalidInput("task authority unavailable"))
+    pub(crate) fn v4_tasks(&self, query: &V4ConversationQuery) -> Result<V4TaskPage, StoreError> {
+        // Conversation-shaped queries are accepted at the legacy stub boundary
+        // and projected onto the watermarked page query used by durable tasks.
+        let _ = query;
+        self.v4_tasks_page(&V4PageQuery {
+            after: 0,
+            through: None,
+            limit: query.limit.max(1),
+        })
     }
-    pub(crate) fn v4_create_task(&self, _t: &V4TaskCreate, _n: u64) -> Result<V4Task, StoreError> {
-        Err(StoreError::InvalidInput("task authority unavailable"))
-    }
+    // create/list/get/mutate/retry live in `v4_tasks.rs`.
     pub(crate) fn v4_automations(
         &self,
         _p: &V4ConversationQuery,

@@ -1,12 +1,14 @@
 //! Unserved admin storage entry points must never fabricate success.
 use super::*;
 use crate::app_core::V4ScheduleKind;
+
 fn fixture() -> (std::path::PathBuf, RuntimeStore) {
     let root = std::env::temp_dir().join(format!("abbey-unavailable-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&root).unwrap();
     let store = RuntimeStore::open(&RuntimeStore::path_for_state_dir(&root)).unwrap();
     (root, store)
 }
+
 fn query() -> V4ConversationQuery {
     V4ConversationQuery {
         search: None,
@@ -15,30 +17,21 @@ fn query() -> V4ConversationQuery {
         archived: false,
     }
 }
+
 #[test]
 fn v4_unavailable_admin_lists_refuse_instead_of_fabricating_empty_catalogs() {
     let (root, store) = fixture();
-    assert!(store.v4_tasks(&query()).is_err());
+    // Tasks are now served (empty page is honest). Automations remain refused.
+    assert!(store.v4_tasks(&query()).is_ok());
     assert!(store.v4_automations(&query()).is_err());
     drop(store);
     std::fs::remove_dir_all(root).unwrap();
 }
+
 #[test]
 fn v4_unavailable_admin_effects_refuse_without_mutation_or_input_disclosure() {
     let (root, store) = fixture();
     let changes = store.conn.lock().unwrap().total_changes();
-    let task = V4TaskCreate {
-        operation_id: "task:1".parse().unwrap(),
-        conversation_id: crate::app_core::ConversationId::new(),
-        goal: "private task instruction".into(),
-        workspace_id: "workspace.one".into(),
-        route_id: "abi.local".into(),
-        permission_profile_id: "desk.default".into(),
-        profile_revision: 1,
-        budget_tokens: 100,
-        execution_kind: crate::app_core::V4TaskExecutionKind::ReadOnly,
-    };
-    assert!(store.v4_create_task(&task, 1700000000000).is_err());
     let automation = V4AutomationUpsert {
         automation_id: "auto.private".into(),
         instruction: "private automation instruction".into(),
