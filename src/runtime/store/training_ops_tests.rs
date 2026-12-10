@@ -12,6 +12,19 @@ fn start(operation_id: &str, dataset_id: &str) -> V3TrainingStart {
 }
 
 #[test]
+fn training_seed_round_trips_full_u64_range() {
+    let store = RuntimeStore::open(Path::new(":memory:")).unwrap();
+    let mut start = start("train-seed-max", "candidates-v1");
+    start.seed = u64::MAX;
+    let created = store.create_training_operation(&start, 1).unwrap();
+    assert_eq!(created.seed, u64::MAX);
+    assert_eq!(
+        store.training_operation("train-seed-max").unwrap().seed,
+        u64::MAX
+    );
+}
+
+#[test]
 fn training_operations_are_single_use_and_monotonic() {
     let store = RuntimeStore::open(Path::new(":memory:")).unwrap();
     let created = store

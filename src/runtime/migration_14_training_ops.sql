@@ -3,7 +3,7 @@ CREATE TABLE training_operations (
     dataset_ref TEXT NOT NULL,
     base_model_id TEXT NOT NULL,
     base_revision TEXT NOT NULL,
-    seed INTEGER NOT NULL CHECK (seed >= 0),
+    seed TEXT NOT NULL CHECK (length(seed) > 0 AND length(seed) <= 20),
     state TEXT NOT NULL CHECK (
         state IN (
             'prepared',

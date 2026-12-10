@@ -125,7 +125,7 @@ impl TrainingAuthority {
                     &created.operation_id,
                     TrainingState::Refused,
                     "missing_consent_digest",
-                    now.saturating_add(1),
+                    now,
                 )
                 .map_err(map_store)?;
             self.audit(&refused, "start_refused_missing_consent")?;
@@ -144,7 +144,7 @@ impl TrainingAuthority {
                         &created.operation_id,
                         TrainingState::Refused,
                         "no_trainer_configured",
-                        now.saturating_add(1),
+                        now,
                     )
                     .map_err(map_store)?;
                 self.audit(&refused, "start_refused_no_trainer")?;
@@ -156,7 +156,7 @@ impl TrainingAuthority {
                     .transition_training_operation(
                         &created.operation_id,
                         TrainingState::Running,
-                        now.saturating_add(1),
+                        now,
                     )
                     .map_err(map_store)?;
                 self.audit(&running, "start_inert_running")?;

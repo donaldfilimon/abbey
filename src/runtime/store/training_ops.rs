@@ -88,8 +88,8 @@ impl RuntimeStore {
         let created = i64::try_from(now_ms)
             .map_err(|_| StoreError::InvalidInput("training operation time exceeds i64"))?;
         let dataset_ref = opaque_dataset_ref(&start.dataset_id);
-        let seed = i64::try_from(start.seed)
-            .map_err(|_| StoreError::InvalidInput("training seed exceeds i64"))?;
+        // Full u64 range as decimal text — SQLite INTEGER cannot hold all u64 seeds.
+        let seed = start.seed.to_string();
         let conn = self.conn.lock().expect("runtime sqlite lock poisoned");
         let count = conn.query_row("SELECT COUNT(*) FROM training_operations", [], |row| {
             row.get::<_, i64>(0)
@@ -273,7 +273,7 @@ fn row_by_id(
                 row.get::<_, String>(1)?,
                 row.get::<_, String>(2)?,
                 row.get::<_, String>(3)?,
-                row.get::<_, i64>(4)?,
+                row.get::<_, String>(4)?,
                 row.get::<_, String>(5)?,
                 row.get::<_, String>(6)?,
                 row.get::<_, i64>(7)?,
@@ -288,8 +288,7 @@ fn row_by_id(
             dataset_ref: row.1,
             base_model_id: row.2,
             base_revision: row.3,
-            seed: u64::try_from(row.4)
-                .map_err(|_| StoreError::CorruptData("invalid training seed"))?,
+            seed: parse_seed_text(&row.4)?,
             state: TrainingState::parse(&row.5)?,
             refuse_reason: row.6,
             created_at_ms: u64::try_from(row.7)
@@ -299,6 +298,19 @@ fn row_by_id(
         })
     })
     .transpose()
+}
+
+fn parse_seed_text(value: &str) -> Result<u64, StoreError> {
+    if value.is_empty()
+        || value.len() > 20
+        || !value.bytes().all(|byte| byte.is_ascii_digit())
+        || (value.len() > 1 && value.starts_with('0'))
+    {
+        return Err(StoreError::CorruptData("invalid training seed"));
+    }
+    value
+        .parse::<u64>()
+        .map_err(|_| StoreError::CorruptData("invalid training seed"))
 }
 
 fn is_unique(error: &rusqlite::Error) -> bool {
