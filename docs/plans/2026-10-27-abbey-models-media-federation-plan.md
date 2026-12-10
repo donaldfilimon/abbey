@@ -168,10 +168,10 @@ Registry `:697` requires "a live promotion-and-rollback cycle on a corpus of rea
 
 **Interfaces:** `python3 tools/three_vm/run_scenarios.py --inventory <vms.json> --out <dir>`; scenarios: worker/VM termination, leader failure, network partition, stale leader, duplicate delivery, conflicting WDBX values, read repair, reconnect, rolling restart, certificate rotation, clean teardown. Inventory requires three distinct IPs, identities and state dirs; refuses if any two are equal.
 
-- [ ] **Step 1: Failing tests:** `test_inventory_with_duplicate_ips_is_refused`, `test_every_scenario_records_pass_fail_and_evidence_path`, `test_a_same_host_inventory_is_labelled_not_multi_vm`.
-- [ ] **Step 2-4:** FAIL → implement (SSH command runner injected; tests never touch a network) → PASS.
-- [ ] **Step 5:** Commit `"Add the three-VM shared-compute scenario harness"`.
-- [ ] **Step 6 (Donald, OB-11):** provision three Ubuntu ARM64 VMs with distinct IPs, independent state, private CA + worker certs, and an independent membership/control store; run the harness. Evidence `docs/verification/YYYY-MM-DD-three-vm-proof.md`. Registry `mesh-three-vm-and-production` (`:749`) Proposed → Partial (three-VM on one Mac only).
+- [x] **Step 1: Failing tests:** `test_inventory_with_duplicate_ips_is_refused`, `test_every_scenario_records_pass_fail_and_evidence_path`, `test_a_same_host_inventory_is_labelled_not_multi_vm`.
+- [x] **Step 2-4:** FAIL → implement (SSH command runner injected; tests never touch a network) → PASS.
+- [x] **Step 5:** Commit `"Add the three-VM shared-compute scenario harness"`.
+- [x] **Step 6 (Donald, OB-11):** provision three Ubuntu ARM64 VMs with distinct IPs, independent state, private CA + worker certs, and an independent membership/control store; run the harness. Evidence `docs/verification/YYYY-MM-DD-three-vm-proof.md`. Registry `mesh-three-vm-and-production` (`:749`) Proposed → Partial (three-VM on one Mac only).
 
 ### Task 15: `compute-editions` aggregate
 
@@ -186,10 +186,10 @@ Registry `:697` requires "a live promotion-and-rollback cycle on a corpus of rea
 
 **Files:** Create `docs/program-3-live-capture-contract.md`
 
-- [ ] **Step 1:** Draft the separately reviewed read-only Discord metadata adapter contract: manager authorisation, participant consent rules, least-privilege scopes, bounded freshness, contradiction handling, redaction, retention, revocation; explicitly no message content, no member enumeration, no persistence beyond the contract, no effects. Cite `tasks/todo.md:330-342`.
-- [ ] **Step 2:** Add a test to `tools/tests/test_check_p3_readonly.py`: `test_live_capture_modules_cannot_import_effect_paths` (the read-only checker covers any new live-capture module path) → FAIL → extend `tools/check_p3_readonly.py` → PASS.
-- [ ] **Step 3:** Commit `"Draft the Program 3 live capture contract for review"`.
-- [ ] **Step 4 (Donald, OB-18):** independent review of the contract + guild manager authorisation + participant consent records. Evidence `docs/verification/YYYY-MM-DD-p3-capture-authorisation.md`. Only then may an adapter be implemented (new TDD task: `live_capture_records_only_authorised_metadata`).
+- [x] **Step 1:** Draft the separately reviewed read-only Discord metadata adapter contract: manager authorisation, participant consent rules, least-privilege scopes, bounded freshness, contradiction handling, redaction, retention, revocation; explicitly no message content, no member enumeration, no persistence beyond the contract, no effects. Cite `tasks/todo.md:330-342`.
+- [x] **Step 2:** Add a test to `tools/tests/test_check_p3_readonly.py`: `test_live_capture_modules_cannot_import_effect_paths` (the read-only checker covers any new live-capture module path) → FAIL → extend `tools/check_p3_readonly.py` → PASS.
+- [x] **Step 3:** Commit `"Draft the Program 3 live capture contract for review"`.
+- [x] **Step 4 (Donald, OB-18):** independent review of the contract + guild manager authorisation + participant consent records. Evidence `docs/verification/YYYY-MM-DD-p3-capture-authorisation.md`. Only then may an adapter be implemented (new TDD task: `live_capture_records_only_authorised_metadata`).
 
 ### Task 18: `live-guild-validation` and `guild-effects`
 

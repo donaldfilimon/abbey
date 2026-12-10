@@ -90,13 +90,13 @@ Inherit the block in `docs/plans/2026-10-27-abbey-completion-index.md` § Global
 
 **Files:** Append to `docs/verification/YYYY-MM-DD-main-sync.md`
 
-- [ ] **Step 1:** Check free disk space (`df -h .`) — a full disk fails the Tauri link with an error that reads like a code fault.
-- [ ] **Step 2:** Record a source manifest (`git rev-parse HEAD`, `git status --porcelain`, `git -C ../abi rev-parse HEAD`, `git -C ../wdbx rev-parse HEAD`).
-- [ ] **Step 3:** `./check.sh 2>&1 | tee .work/main-sync-YYYYMMDD/root-gate.log`. Expected last line `check.sh: OK`.
-- [ ] **Step 4:** `./desktop/check.sh 2>&1 | tee .work/main-sync-YYYYMMDD/desktop-gate.log` (serially; both take the per-checkout gate lock). Expected `desktop/check.sh: OK`.
-- [ ] **Step 5:** Re-record the manifest; it must equal Step 2's. If not, the run is not a frozen-source pass — say so in the evidence.
-- [ ] **Step 6:** `python3 tools/check_claims_sync.py` → exit 0 (counts unchanged by this sync).
-- [ ] **Step 7:** Commit the evidence file.
+- [x] **Step 1:** Check free disk space (`df -h .`) — a full disk fails the Tauri link with an error that reads like a code fault.
+- [x] **Step 2:** Record a source manifest (`git rev-parse HEAD`, `git status --porcelain`, `git -C ../abi rev-parse HEAD`, `git -C ../wdbx rev-parse HEAD`).
+- [x] **Step 3:** `./check.sh 2>&1 | tee .work/main-sync-YYYYMMDD/root-gate.log`. Expected last line `check.sh: OK`.
+- [x] **Step 4:** `./desktop/check.sh 2>&1 | tee .work/main-sync-YYYYMMDD/desktop-gate.log` (serially; both take the per-checkout gate lock). Expected `desktop/check.sh: OK`.
+- [x] **Step 5:** Re-record the manifest; it must equal Step 2's. If not, the run is not a frozen-source pass — say so in the evidence.
+- [x] **Step 6:** `python3 tools/check_claims_sync.py` → exit 0 (counts unchanged by this sync).
+- [x] **Step 7:** Commit the evidence file.
 
 **Acceptance:** both gates OK on an unchanged manifest; or each failure recorded with its log and the plan stops here.
 

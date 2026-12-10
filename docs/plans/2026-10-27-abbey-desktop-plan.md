@@ -46,11 +46,11 @@ Inherit `docs/plans/2026-10-27-abbey-completion-index.md` § Global Constraints.
 
 **Files:** Create the three test files above.
 
-- [ ] **Step 1:** Write `command-palette.test.tsx` (`opens on its shortcut, filters by typed text, closes on Escape, never lists an unavailable surface as runnable`), `error-boundary.test.tsx` (`renders the fallback with the error message and no stack in production mode`), `preferences.test.tsx` (`persists appearance/density and survives a storage that throws`).
-- [ ] **Step 2:** `cd desktop && bun test tests/command-palette.test.tsx tests/error-boundary.test.tsx tests/preferences.test.tsx` → each assertion that encodes missing behaviour FAILS; assertions on existing behaviour pass (record which).
-- [ ] **Step 3:** Fix any component defect the failing assertions reveal (minimal change).
-- [ ] **Step 4:** Rerun → PASS; `bun run typecheck` → 0.
-- [ ] **Step 5:** `./desktop/check.sh` → `desktop/check.sh: OK`. Commit `"Cover the command palette, error boundary and preferences with render tests"`.
+- [x] **Step 1:** Write `command-palette.test.tsx` (`opens on its shortcut, filters by typed text, closes on Escape, never lists an unavailable surface as runnable`), `error-boundary.test.tsx` (`renders the fallback with the error message and no stack in production mode`), `preferences.test.tsx` (`persists appearance/density and survives a storage that throws`).
+- [x] **Step 2:** `cd desktop && bun test tests/command-palette.test.tsx tests/error-boundary.test.tsx tests/preferences.test.tsx` → each assertion that encodes missing behaviour FAILS; assertions on existing behaviour pass (record which).
+- [x] **Step 3:** Fix any component defect the failing assertions reveal (minimal change).
+- [x] **Step 4:** Rerun → PASS; `bun run typecheck` → 0.
+- [x] **Step 5:** `./desktop/check.sh` → `desktop/check.sh: OK`. Commit `"Cover the command palette, error boundary and preferences with render tests"`.
 
 ### Task 2: Wire the Accessibility drivers into the client gate
 
@@ -120,8 +120,8 @@ Creating a task delegates work under a route/profile/budget snapshot. Whether th
 
 ### Task 10: Training and Cluster stay honest until their authority exists
 
-- [ ] **Step 1:** Test `unavailable-surface.test.tsx` gains `training and cluster remain unavailable while no training or worker grant is negotiated` (they flip only after the models-media-federation plan serves `ReadTraining`/`ReadWorkers`).
-- [ ] **Step 2:** Run → PASS (pins current behaviour). Commit.
+- [x] **Step 1:** Test `unavailable-surface.test.tsx` gains `training and cluster remain unavailable while no training or worker grant is negotiated` (they flip only after the models-media-federation plan serves `ReadTraining`/`ReadWorkers`).
+- [x] **Step 2:** Run → PASS (pins current behaviour). Commit.
 
 ### Task 11: Remaining chat/product flows (enumerate, then one TDD cycle each)
 

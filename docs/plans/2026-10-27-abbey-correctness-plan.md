@@ -41,12 +41,12 @@ Inherit `docs/plans/2026-10-27-abbey-completion-index.md` § Global Constraints 
 
 **Interfaces:** Produces `python3 tools/source_manifest.py --repo . --repo ../abi --repo ../wdbx --out <file.json>` and `--compare <a.json> <b.json>` (exit 1 and print differing paths when they differ). JSON shape: `{"<repo-name>": {"head": sha, "files": {"<path>": {"mode": int, "sha256": hex}}}, "environment": {"rustc": str, "cargo": str, "python": str, "env": {<allowlisted names>: value}}}`. Files = `git ls-files -co --exclude-standard`. Environment allowlist: `ABBEY_*` names that are not credentials (exclude any name containing `TOKEN`, `KEY`, `SECRET`, `BEARER`, `PASSWORD`), `CARGO_TARGET_DIR`, `RUSTUP_TOOLCHAIN`.
 
-- [ ] **Step 1: Write failing tests** in `tools/tests/test_source_manifest.py`: `test_manifest_records_mode_and_hash_for_tracked_and_untracked_files` (temp git repo with an executable file → `mode` 0o755 recorded), `test_credential_like_environment_names_are_never_recorded` (set `ABBEY_DAEMON_BEARER_TOKEN=x` → absent), `test_compare_reports_a_mode_only_change`.
-- [ ] **Step 2:** `python3 -m unittest tools.tests.test_source_manifest -v` → FAIL (module missing).
-- [ ] **Step 3:** Implement with the standard library only (`subprocess`, `hashlib`, `os.stat`).
-- [ ] **Step 4:** Rerun → PASS. Then `python3 -m unittest discover -s tools/tests -p 'test_*.py'` → OK.
-- [ ] **Step 5:** `./check.sh` → `check.sh: OK` (the gate runs Python tool tests).
-- [ ] **Step 6:** Commit: `git commit -m "Add a source manifest tool that records modes and command environment"`.
+- [x] **Step 1: Write failing tests** in `tools/tests/test_source_manifest.py`: `test_manifest_records_mode_and_hash_for_tracked_and_untracked_files` (temp git repo with an executable file → `mode` 0o755 recorded), `test_credential_like_environment_names_are_never_recorded` (set `ABBEY_DAEMON_BEARER_TOKEN=x` → absent), `test_compare_reports_a_mode_only_change`.
+- [x] **Step 2:** `python3 -m unittest tools.tests.test_source_manifest -v` → FAIL (module missing).
+- [x] **Step 3:** Implement with the standard library only (`subprocess`, `hashlib`, `os.stat`).
+- [x] **Step 4:** Rerun → PASS. Then `python3 -m unittest discover -s tools/tests -p 'test_*.py'` → OK.
+- [x] **Step 5:** `./check.sh` → `check.sh: OK` (the gate runs Python tool tests).
+- [x] **Step 6:** Commit: `git commit -m "Add a source manifest tool that records modes and command environment"`.
 
 **Evidence:** `docs/verification/YYYY-MM-DD-retained-plan-reconciliation.md` § manifest tool.
 
@@ -56,11 +56,11 @@ Inherit `docs/plans/2026-10-27-abbey-completion-index.md` § Global Constraints 
 
 **Interfaces:** `python3 tools/flake_repeat.py --test conversation_identity_cutover --runs N --mode {serial,parallel,load} [--burners K] [--filter NAME] --out DIR`. Each run executes `./tools/cargo.sh test --locked --test <test> [<filter>] -- [--test-threads=1]` (serial adds `--test-threads=1`), writes `DIR/run-<i>.log`, and appends `{"run": i, "mode": m, "exit": code, "seconds": s, "passed": n, "failed": n}` to `DIR/runs.jsonl`. `load` starts K busy-loop processes (`multiprocessing`) for the duration of each run and always terminates them in `finally`. A run whose cargo summary shows `0 passed` is an error, not a pass. Exit status: 0 only if every run passed.
 
-- [ ] **Step 1: Write failing tests** (command runner injected so tests never invoke cargo): `test_records_every_run_exit_code`, `test_a_filter_that_matches_nothing_is_an_error`, `test_load_burners_are_terminated_even_when_a_run_raises`, `test_serial_mode_passes_test_threads_one`.
-- [ ] **Step 2:** `python3 -m unittest tools.tests.test_flake_repeat -v` → FAIL.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Rerun → PASS; full Python tool suite → OK.
-- [ ] **Step 5:** Commit: `git commit -m "Add a repeat and load harness for intermittent test diagnosis"`.
+- [x] **Step 1: Write failing tests** (command runner injected so tests never invoke cargo): `test_records_every_run_exit_code`, `test_a_filter_that_matches_nothing_is_an_error`, `test_load_burners_are_terminated_even_when_a_run_raises`, `test_serial_mode_passes_test_threads_one`.
+- [x] **Step 2:** `python3 -m unittest tools.tests.test_flake_repeat -v` → FAIL.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Rerun → PASS; full Python tool suite → OK.
+- [x] **Step 5:** Commit: `git commit -m "Add a repeat and load harness for intermittent test diagnosis"`.
 
 ### Task 3: Measure `identity-recovery-flake`
 

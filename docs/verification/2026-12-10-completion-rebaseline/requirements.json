@@ -1,0 +1,605 @@
+{
+  "captured_at_utc": "2026-12-10T13:36:36.609982+00:00",
+  "schema_version": 1,
+  "not_implemented_count": 32,
+  "implemented_count": 13,
+  "requirements": [
+    {
+      "id": "baseline-record",
+      "milestone": "baseline",
+      "status": "implemented",
+      "todos": [],
+      "evidence_keys": [
+        "frozen_macos_gates",
+        "source",
+        "automated"
+      ],
+      "evidence": {
+        "frozen_macos_gates": "passed",
+        "source": "passed",
+        "automated": "passed"
+      }
+    },
+    {
+      "id": "requirement-coverage",
+      "milestone": "baseline",
+      "status": "implemented",
+      "todos": [],
+      "evidence_keys": [
+        "source",
+        "automated"
+      ],
+      "evidence": {
+        "source": "passed",
+        "automated": "passed"
+      }
+    },
+    {
+      "id": "retained-plan-reconciliation",
+      "milestone": "baseline",
+      "status": "open",
+      "todos": [],
+      "evidence_keys": [
+        "historical_mapping",
+        "historical_gate",
+        "frozen_macos_gates"
+      ],
+      "evidence": {
+        "historical_mapping": "passed",
+        "historical_gate": "passed",
+        "frozen_macos_gates": "passed"
+      }
+    },
+    {
+      "id": "native-controls-proof",
+      "milestone": "desktop",
+      "status": "open",
+      "todos": [
+        "**Not proven by the gate:** the Accessibility control driver"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "macos-ci",
+      "milestone": "platforms",
+      "status": "open",
+      "todos": [
+        "**Blocked external proof (soft macOS adjunct only):** macOS ARM64 self-hosted",
+        "**No CI job can run at all since 2026-10-19 (the runner is offline).** The"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "linux-ci",
+      "milestone": "platforms",
+      "status": "implemented",
+      "todos": [
+        "**Blocked on runner provisioning:** provision/register Linux ARM64 with labels",
+        "**Phase 2 \u2014 Self-hosted runners replace the broken hosted-CI assumption:**"
+      ],
+      "evidence_keys": [
+        "source",
+        "automated",
+        "native_ci"
+      ],
+      "evidence": {
+        "source": "passed",
+        "automated": "passed",
+        "native_ci": "blocked"
+      }
+    },
+    {
+      "id": "windows-foundation",
+      "milestone": "platforms",
+      "status": "in_progress",
+      "todos": [],
+      "evidence_keys": [
+        "source",
+        "automated",
+        "native_ci"
+      ],
+      "evidence": {
+        "source": "required",
+        "automated": "required",
+        "native_ci": "blocked"
+      }
+    },
+    {
+      "id": "runtime-contracts",
+      "milestone": "authority",
+      "status": "in_progress",
+      "todos": [
+        "**1. Runtime contracts:** define provider-neutral executor, tool-call, permission,",
+        "**Phase 4 \u2014 Shared Abbey application core + durable `abbeyd` daemon:**"
+      ],
+      "evidence_keys": [
+        "contract_extraction"
+      ],
+      "evidence": {
+        "contract_extraction": "passed"
+      }
+    },
+    {
+      "id": "owned-tool-host",
+      "milestone": "tools-editions",
+      "status": "open",
+      "todos": [
+        "**2. Owned tool host:** implement capability-scoped tool registry plus MCP/ACP host",
+        "**Phase 5 \u2014 Model and tool runtime ownership in ABI:**",
+        "**Phase 9 \u2014 MCP hosting without exposing the personal shell:**"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "desktop-product",
+      "milestone": "desktop",
+      "status": "open",
+      "todos": [
+        "**3. Desktop GUI:** add a Tauri 2 + React/TypeScript frontend over shared",
+        "**Phase 7 \u2014 Tauri 2 React/TypeScript desktop product:**"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "production-model",
+      "milestone": "models-media",
+      "status": "open",
+      "todos": [
+        "**4. Local model runtime:** integrate production-capable local weights through an",
+        "Gemma 4 architecture + compressed-tensor loader in ABI or a pinned reviewed Candle"
+      ],
+      "evidence_keys": [
+        "target_metadata"
+      ],
+      "evidence": {
+        "target_metadata": "passed"
+      }
+    },
+    {
+      "id": "accelerator-runtime",
+      "milestone": "models-media",
+      "status": "open",
+      "todos": [
+        "**5. Accelerator runtime:** add GPU/NPU/TPU capability negotiation and execution"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "production-adapters",
+      "milestone": "models-media",
+      "status": "open",
+      "todos": [
+        "**6. LoRA/fine-tuning:** promote curated `train_candidate` data through explicit"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "neural-media",
+      "milestone": "models-media",
+      "status": "open",
+      "todos": [
+        "**7. Local neural media:** implement speech first, then image/video through the"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "compute-editions",
+      "milestone": "federation-compute",
+      "status": "open",
+      "todos": [
+        "**8. Shared compute + separate edition:** first prove authenticated shared compute"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "consented-capture",
+      "milestone": "federation-compute",
+      "status": "open",
+      "todos": [
+        "**Authorized non-synthetic recording capture:** define a separately reviewed"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "live-guild-validation",
+      "milestone": "federation-compute",
+      "status": "open",
+      "todos": [
+        "**Live read-only validation:** after capture authority exists, record separate"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "guild-effects",
+      "milestone": "federation-compute",
+      "status": "open",
+      "todos": [
+        "**Desired-state execution:** remains a separate effect program requiring approvals,"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "identity-recovery-flake",
+      "milestone": "correctness",
+      "status": "open",
+      "todos": [
+        "**Flaky test observed 2026-08-09 in Phase 4B.5's own suite \u2014 not yet diagnosed:**"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "worker-runtime",
+      "milestone": "federation-compute",
+      "status": "open",
+      "todos": [
+        "Deploy the authenticated worker protocol: local IPC same-machine; mTLS gRPC for VM workers;"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "personal-edition",
+      "milestone": "tools-editions",
+      "status": "open",
+      "todos": [
+        "**Phase 6 \u2014 Two deliberately separate runtime editions:**"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "model-media-roadmap",
+      "milestone": "models-media",
+      "status": "open",
+      "todos": [
+        "**Phase 8 \u2014 Local model and media roadmap:**"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "three-vm-proof",
+      "milestone": "federation-compute",
+      "status": "open",
+      "todos": [
+        "**Phase 10 \u2014 Authenticated three-VM shared-compute proof:**"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "final-closure",
+      "milestone": "qualification",
+      "status": "open",
+      "todos": [
+        "**Phase 11 \u2014 Verification and final ledger closure:**"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "wire-vocabularies",
+      "milestone": "correctness",
+      "status": "implemented",
+      "todos": [
+        "**The wire schemas do not cover every vocabulary they now carry** (#94"
+      ],
+      "evidence_keys": [
+        "source",
+        "automated",
+        "frozen_macos_gates"
+      ],
+      "evidence": {
+        "source": "passed",
+        "automated": "passed",
+        "frozen_macos_gates": "passed"
+      }
+    },
+    {
+      "id": "evidence-channels",
+      "milestone": "correctness",
+      "status": "implemented",
+      "todos": [
+        "**The ledger cannot name which evidence channel lapsed or failed** (#94"
+      ],
+      "evidence_keys": [
+        "source",
+        "focused_tests",
+        "automated"
+      ],
+      "evidence": {
+        "source": "passed",
+        "focused_tests": "passed",
+        "automated": "passed"
+      }
+    },
+    {
+      "id": "provider-model-switch",
+      "milestone": "correctness",
+      "status": "implemented",
+      "todos": [
+        "**The TUI provider switch does not recompute the model** (#99 \"Recompute"
+      ],
+      "evidence_keys": [
+        "source",
+        "automated"
+      ],
+      "evidence": {
+        "source": "passed",
+        "automated": "passed"
+      }
+    },
+    {
+      "id": "prompt-budget",
+      "milestone": "correctness",
+      "status": "implemented",
+      "todos": [
+        "**The captured-prompt clamp and the supervisor's argument budget"
+      ],
+      "evidence_keys": [
+        "source",
+        "automated",
+        "pure_component"
+      ],
+      "evidence": {
+        "source": "passed",
+        "automated": "passed",
+        "pure_component": "passed"
+      }
+    },
+    {
+      "id": "portable-ollama-probe",
+      "milestone": "correctness",
+      "status": "open",
+      "todos": [
+        "**The Ollama readiness probe is unavailable off Unix** (#99 \"Probe Ollama"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "deferred-readiness",
+      "milestone": "correctness",
+      "status": "implemented",
+      "todos": [
+        "**The readiness probe runs for local-only verbs** (#99 \"Avoid probing"
+      ],
+      "evidence_keys": [
+        "source",
+        "focused_tests",
+        "automated"
+      ],
+      "evidence": {
+        "source": "passed",
+        "focused_tests": "passed",
+        "automated": "passed"
+      }
+    },
+    {
+      "id": "voice-claim-boundary",
+      "milestone": "correctness",
+      "status": "implemented",
+      "todos": [
+        "**The `portable-primary-host-surfaces` claim overstates macOS voice"
+      ],
+      "evidence_keys": [
+        "source",
+        "automated"
+      ],
+      "evidence": {
+        "source": "passed",
+        "automated": "passed"
+      }
+    },
+    {
+      "id": "corpus-patterns",
+      "milestone": "correctness",
+      "status": "open",
+      "todos": [
+        "**The corpus schemas' identifier and digest patterns are unanchored**"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "corpus-command",
+      "milestone": "correctness",
+      "status": "open",
+      "todos": [
+        "**The corpus README documents a verification command that does not"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "corpus-golden-vectors",
+      "milestone": "correctness",
+      "status": "implemented",
+      "todos": [
+        "**The corpus golden vectors are never computed** (#89 \"Exercise golden"
+      ],
+      "evidence_keys": [
+        "source",
+        "focused_tests",
+        "automated"
+      ],
+      "evidence": {
+        "source": "passed",
+        "focused_tests": "passed",
+        "automated": "passed"
+      }
+    },
+    {
+      "id": "synthetic-guild-correctness",
+      "milestone": "correctness",
+      "status": "implemented",
+      "todos": [
+        "**The Program 3 engine advertises alternatives that produce empty"
+      ],
+      "evidence_keys": [
+        "source",
+        "focused_tests",
+        "automated"
+      ],
+      "evidence": {
+        "source": "passed",
+        "focused_tests": "passed",
+        "automated": "passed"
+      }
+    },
+    {
+      "id": "accelerator-install-isolation",
+      "milestone": "platforms",
+      "status": "implemented",
+      "todos": [
+        "**The accelerator dylib is shared between the editions** (#45 \"Keep the"
+      ],
+      "evidence_keys": [
+        "source",
+        "focused_stub_tests",
+        "automated",
+        "macos_arm64"
+      ],
+      "evidence": {
+        "source": "passed",
+        "focused_stub_tests": "passed",
+        "automated": "passed",
+        "macos_arm64": "passed"
+      }
+    },
+    {
+      "id": "model-request-validation",
+      "milestone": "correctness",
+      "status": "in_progress",
+      "todos": [
+        "**The v3 model request bounds and validation are narrower than the"
+      ],
+      "evidence_keys": [
+        "source",
+        "focused_tests",
+        "automated"
+      ],
+      "evidence": {
+        "source": "passed",
+        "focused_tests": "passed",
+        "automated": "passed"
+      }
+    },
+    {
+      "id": "model-store-isolation",
+      "milestone": "platforms",
+      "status": "open",
+      "todos": [
+        "**The model artifact storage root is not edition-scoped** (#80 \"Keep the"
+      ],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "mcp-server-conformance",
+      "milestone": "tools-editions",
+      "status": "open",
+      "todos": [],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "portable-package-services",
+      "milestone": "desktop",
+      "status": "open",
+      "todos": [],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "three-platform-artifact-ci",
+      "milestone": "qualification",
+      "status": "open",
+      "todos": [],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "physical-federation-proof",
+      "milestone": "federation-compute",
+      "status": "open",
+      "todos": [],
+      "evidence_keys": [],
+      "evidence": {}
+    },
+    {
+      "id": "linux-service-foundation",
+      "milestone": "platforms",
+      "status": "in_progress",
+      "todos": [],
+      "evidence_keys": [
+        "source",
+        "automated",
+        "ubuntu_arm64",
+        "native_ci"
+      ],
+      "evidence": {
+        "source": "required",
+        "automated": "required",
+        "ubuntu_arm64": "blocked",
+        "native_ci": "blocked"
+      }
+    },
+    {
+      "id": "dependency-security-remediation",
+      "milestone": "qualification",
+      "status": "in_progress",
+      "todos": [],
+      "evidence_keys": [
+        "dependency_audit",
+        "consumer_strict_dependency_audit",
+        "local_gate_execution",
+        "historical_dependency_audit",
+        "candidate_source",
+        "historical_candidate_dependency_audit",
+        "license_inventory",
+        "secret_directory_triage"
+      ],
+      "evidence": {
+        "dependency_audit": "passed",
+        "consumer_strict_dependency_audit": "failed",
+        "local_gate_execution": "passed",
+        "historical_dependency_audit": "failed",
+        "candidate_source": "passed",
+        "historical_candidate_dependency_audit": "failed",
+        "license_inventory": "passed",
+        "secret_directory_triage": "passed"
+      }
+    },
+    {
+      "id": "completion-review-boundaries",
+      "milestone": "correctness",
+      "status": "implemented",
+      "todos": [],
+      "evidence_keys": [
+        "source",
+        "automated",
+        "frozen_macos_gates",
+        "fixture_isolation"
+      ],
+      "evidence": {
+        "source": "passed",
+        "automated": "passed",
+        "frozen_macos_gates": "passed",
+        "fixture_isolation": "passed"
+      }
+    }
+  ]
+}

@@ -146,10 +146,10 @@ Lanes 1-5 may run simultaneously **only** in separate task worktrees with separa
 - Create: `docs/verification/YYYY-MM-DD-completion-rebaseline.md` (execution date)
 - Create: `docs/verification/YYYY-MM-DD-completion-rebaseline/requirements.json`
 
-- [ ] **Step 1:** After main-sync Task 6, run `python3 -I -c "import json;d=json.load(open('tasks/completion.json'));print(sum(r['status']!='implemented' for r in d['requirements']))"`. Expected: `32`. If different, stop and update the requirement map above before any other lane starts.
-- [ ] **Step 2:** Dump `id, milestone, status, todos, evidence keys` for all 45 requirements to `requirements.json` with the same one-liner pattern (write to the evidence directory).
-- [ ] **Step 3:** Run `python3 tools/check_completion.py` and `python3 tools/check_claims_sync.py`; record exit codes and the summary line from `docs/claims.md:5` in the evidence markdown.
-- [ ] **Step 4:** Commit (authorized session only): `git add docs/verification/YYYY-MM-DD-completion-rebaseline*` ; `git commit -m "Record the 2026-10-27 completion re-baseline"`.
+- [x] **Step 1:** After main-sync Task 6, run `python3 -I -c "import json;d=json.load(open('tasks/completion.json'));print(sum(r['status']!='implemented' for r in d['requirements']))"`. Expected: `32`. If different, stop and update the requirement map above before any other lane starts.
+- [x] **Step 2:** Dump `id, milestone, status, todos, evidence keys` for all 45 requirements to `requirements.json` with the same one-liner pattern (write to the evidence directory).
+- [x] **Step 3:** Run `python3 tools/check_completion.py` and `python3 tools/check_claims_sync.py`; record exit codes and the summary line from `docs/claims.md:5` in the evidence markdown.
+- [x] **Step 4:** Commit (authorized session only): `git add docs/verification/YYYY-MM-DD-completion-rebaseline*` ; `git commit -m "Record the 2026-10-27 completion re-baseline"`.
 
 **Acceptance:** evidence records 32 open requirements, both checkers' exit codes, and the claims summary line.
 
@@ -158,9 +158,9 @@ Lanes 1-5 may run simultaneously **only** in separate task worktrees with separa
 **Files:**
 - Create: `docs/verification/YYYY-MM-DD-sibling-requests.md`
 
-- [ ] **Step 1:** Write one section per sibling request with: requester requirement id, exact defect, the Abbey-side test that will consume it, and the pinned-revision update it requires. Requests: (a) anchor corpus schema `pattern`s (`corpus-patterns`); (b) confirm/repair the corpus README command (`corpus-command`); (c) `RunContext::finish` consults elapsed duration (`model-request-validation`); (d) Gemma 4 architecture + compressed-tensor loader (OB-12, `production-model`); (e) bounded trainer + held-out evaluation contract (OB-15, `production-adapters`); (f) `abi-worker` authenticated job protocol (`worker-runtime`); (g) ABI tool-runtime ownership for `owned-tool-host`; (h) GLib advisory upstream path for `dependency-security-remediation`.
-- [ ] **Step 2:** **Donald step:** send/approve each request to the `../abi` / `../wdbx` owners. Evidence: the request links or dated acknowledgements appended to the same file.
-- [ ] **Step 3:** Commit: `git commit -m "Record sibling change requests for completion lanes"`.
+- [x] **Step 1:** Write one section per sibling request with: requester requirement id, exact defect, the Abbey-side test that will consume it, and the pinned-revision update it requires. Requests: (a) anchor corpus schema `pattern`s (`corpus-patterns`); (b) confirm/repair the corpus README command (`corpus-command`); (c) `RunContext::finish` consults elapsed duration (`model-request-validation`); (d) Gemma 4 architecture + compressed-tensor loader (OB-12, `production-model`); (e) bounded trainer + held-out evaluation contract (OB-15, `production-adapters`); (f) `abi-worker` authenticated job protocol (`worker-runtime`); (g) ABI tool-runtime ownership for `owned-tool-host`; (h) GLib advisory upstream path for `dependency-security-remediation`.
+- [x] **Step 2:** **Donald step:** send/approve each request to the `../abi` / `../wdbx` owners. Evidence: the request links or dated acknowledgements appended to the same file.
+- [x] **Step 3:** Commit: `git commit -m "Record sibling change requests for completion lanes"`.
 
 **Acceptance:** eight requests recorded; none of them edits a sibling checkout from Abbey.
 
@@ -169,9 +169,9 @@ Lanes 1-5 may run simultaneously **only** in separate task worktrees with separa
 **Files:**
 - Create: `docs/verification/YYYY-MM-DD-owner-block-gap.md`
 
-- [ ] **Step 1:** Record that `physical-federation-proof` (`tasks/completion.json`) requires physical distinct hosts, geographic deployment and hardware, and that completion-plan §3 has no OB row for it (OB-11 is VMs only, `docs/completion-plan-2026-10-22.md:663`).
-- [ ] **Step 2:** **Donald step:** decide whether to add an OB row (proposed "OB-20: physical multi-host + geographic deployment") to the completion plan or to mark the requirement deferred. Evidence: Donald's decision recorded in this file. Do not edit `docs/completion-plan-2026-10-22.md` without that decision.
-- [ ] **Step 3:** Commit the evidence file.
+- [x] **Step 1:** Record that `physical-federation-proof` (`tasks/completion.json`) requires physical distinct hosts, geographic deployment and hardware, and that completion-plan §3 has no OB row for it (OB-11 is VMs only, `docs/completion-plan-2026-10-22.md:663`).
+- [x] **Step 2:** **Donald step:** decide whether to add an OB row (proposed "OB-20: physical multi-host + geographic deployment") to the completion plan or to mark the requirement deferred. Evidence: Donald's decision recorded in this file. Do not edit `docs/completion-plan-2026-10-22.md` without that decision.
+- [x] **Step 3:** Commit the evidence file.
 
 ### Task 4: Keep the index true after each lane lands
 
