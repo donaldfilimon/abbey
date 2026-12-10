@@ -54,7 +54,11 @@ fn migration_12_adds_v4_admin_constraints_without_touching_applied_rows() {
     let before = counts(&conn);
 
     apply(&mut conn, "2026-10-27T00:00:01Z").unwrap();
-    assert_eq!(current_version(&conn).unwrap(), 12);
+    assert_eq!(
+        current_version(&conn).unwrap(),
+        CURRENT_SCHEMA_VERSION,
+        "apply lands on the current schema after migration 12+"
+    );
     assert_eq!(before, counts(&conn), "applied rows survive migration 12");
     let title: String = conn
         .query_row(

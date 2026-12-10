@@ -24,6 +24,11 @@ const SERVED: &[V4Capability] = &[
     V4Capability::ReadRoutes,
     V4Capability::ReadTasks,
     V4Capability::WriteTasks,
+    V4Capability::ReadAutomations,
+    V4Capability::WriteAutomations,
+    V4Capability::ReadPermissions,
+    V4Capability::WritePermissions,
+    V4Capability::DecideActions,
 ];
 
 /// Authorize a grant set that is entirely inside the served v4 surface.
@@ -161,20 +166,43 @@ pub(crate) fn handle(
         V4Command::ResumeTask(mutation) => V4Event::Task(Box::new(
             store.v4_resume_task(&mutation, now_ms).map_err(map_store)?,
         )),
-        V4Command::ReadTaskEvents(_)
-        | V4Command::ReadAction(_)
-        | V4Command::ListAutomations(_)
-        | V4Command::UpsertAutomation(_)
-        | V4Command::ReadPermissionProfile(_)
-        | V4Command::PutPermissionProfile(_)
-        | V4Command::DecideAction(_)
-        | V4Command::SetAutomationEnabled(_)
-        | V4Command::RunAutomationNow(_) => {
-            return Err(HandlerFailure::new(
-                "invalid_command",
-                "command is not served by this daemon",
-            ));
+        V4Command::ReadTaskEvents(query) => {
+            V4Event::TaskEvents(store.v4_task_events(&query).map_err(map_store)?)
         }
+        V4Command::ReadAction(query) => {
+            V4Event::Action(Box::new(store.v4_action(&query).map_err(map_store)?))
+        }
+        V4Command::ListAutomations(query) => {
+            V4Event::Automations(store.v4_automations_page(&query).map_err(map_store)?)
+        }
+        V4Command::UpsertAutomation(upsert) => V4Event::Automation(Box::new(
+            store
+                .v4_upsert_automation(&upsert, now_ms)
+                .map_err(map_store)?,
+        )),
+        V4Command::SetAutomationEnabled(toggle) => V4Event::Automation(Box::new(
+            store
+                .v4_set_automation_enabled(&toggle, now_ms)
+                .map_err(map_store)?,
+        )),
+        V4Command::RunAutomationNow(run) => V4Event::AutomationRun(
+            store
+                .v4_run_automation_now(&run, now_ms)
+                .map_err(map_store)?,
+        ),
+        V4Command::ReadPermissionProfile(query) => V4Event::PermissionProfile(
+            store
+                .v4_profile_revision(&query.resource_id)
+                .map_err(map_store)?,
+        ),
+        V4Command::PutPermissionProfile(put) => V4Event::PermissionProfile(
+            store.v4_put_profile(&put, now_ms).map_err(map_store)?,
+        ),
+        V4Command::DecideAction(decision) => V4Event::ActionDecision(
+            store
+                .v4_decide_action(&decision, now_ms)
+                .map_err(map_store)?,
+        ),
         V4Command::ReadContent(query) => {
             V4Event::Content(store.v4_content(&query).map_err(map_store)?)
         }
@@ -455,6 +483,71 @@ mod tests {
         ));
     }
 
+
+    #[test]
+    fn served_v4_capabilities_have_no_refused_commands() {
+        let (_root, store) = store("served-admin");
+        let now = NOW;
+        for capability in SERVED {
+            let grants = V4CapabilitySet::from_sorted(vec![*capability]).unwrap();
+            // Exercise every command that this capability alone permits.
+            let commands: Vec<V4Command> = match capability {
+                V4Capability::ReadConversations => vec![V4Command::ListConversations(
+                    V4ConversationQuery {
+                        search: None,
+                        after: None,
+                        limit: 8,
+                        archived: false,
+                    },
+                )],
+                V4Capability::WriteConversations => {
+                    vec![V4Command::CreateConversation("served".into())]
+                }
+                V4Capability::SubmitTurns => Vec::new(),
+                V4Capability::ReadTurns => Vec::new(),
+                V4Capability::ReadRoutes => vec![V4Command::ListRoutes],
+                V4Capability::ReadTasks => vec![
+                    V4Command::ListTasks(V4PageQuery {
+                        after: 0,
+                        through: None,
+                        limit: 8,
+                    }),
+                    V4Command::ReadTaskEvents(crate::app_core::V4TaskEventQuery {
+                        task_id: "task.missing".into(),
+                        page: V4PageQuery {
+                            after: 0,
+                            through: None,
+                            limit: 8,
+                        },
+                    }),
+                ],
+                V4Capability::WriteTasks => Vec::new(),
+                V4Capability::ReadAutomations => vec![V4Command::ListAutomations(V4PageQuery {
+                    after: 0,
+                    through: None,
+                    limit: 8,
+                })],
+                V4Capability::WriteAutomations => Vec::new(),
+                V4Capability::ReadPermissions => Vec::new(),
+                V4Capability::WritePermissions => Vec::new(),
+                V4Capability::DecideActions => Vec::new(),
+                V4Capability::CancelTurns => Vec::new(),
+            };
+            for command in commands {
+                assert!(authorizes(&grants, &command), "{capability:?}");
+                let result = handle(&store, command, now);
+                assert!(
+                    result.is_ok()
+                        || result
+                            .as_ref()
+                            .err()
+                            .is_some_and(|e| e.code() != "invalid_command"),
+                    "{capability:?} refused with invalid_command: {result:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn v4_negotiation_never_grants_stubbed_authorities() {
         let requested = V4CapabilitySet::from_sorted(vec![
@@ -494,6 +587,11 @@ mod tests {
                 V4Capability::ReadRoutes,
                 V4Capability::ReadTasks,
                 V4Capability::WriteTasks,
+                V4Capability::ReadAutomations,
+                V4Capability::WriteAutomations,
+                V4Capability::ReadPermissions,
+                V4Capability::WritePermissions,
+                V4Capability::DecideActions,
             ]
         );
         assert!(authorizes(&result.granted, &V4Command::ListRoutes));

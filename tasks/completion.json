@@ -488,6 +488,36 @@
             "docs/verification/2026-12-10-runtime-contracts-tasks.md",
             "src/runtime/store/v4_tasks.rs"
           ]
+        },
+        "durable_automations": {
+          "status": "passed",
+          "refs": [
+            "docs/verification/2026-12-10-runtime-contracts-authority.md",
+            "src/runtime/store/v4_automations.rs",
+            "runtime::store::v4::automations::tests"
+          ]
+        },
+        "durable_actions_events": {
+          "status": "passed",
+          "refs": [
+            "src/runtime/store/v4_actions.rs",
+            "src/runtime/store/v4_events.rs"
+          ]
+        },
+        "v3_poll_events": {
+          "status": "passed",
+          "refs": [
+            "src/runtime/migration_13_v3_poll_events.sql",
+            "daemon::runtime_v3::tests::poll_events_first_page_watermark_is_bound_to_the_exact_query"
+          ]
+        },
+        "served_v4_admin": {
+          "status": "passed",
+          "refs": [
+            "src/daemon/runtime_v4.rs",
+            "src/daemon/client/v4/admin.rs",
+            "daemon::runtime_v4::tests::served_v4_capabilities_have_no_refused_commands"
+          ]
         }
       },
       "required_evidence": [

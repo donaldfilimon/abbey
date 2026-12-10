@@ -377,6 +377,9 @@ mod tests {
     }
 }
 
+#[path = "v4/admin.rs"]
+mod admin;
+
 #[cfg(all(test, unix))]
 #[path = "v4/cancellation_tests.rs"]
 mod cancellation_tests;

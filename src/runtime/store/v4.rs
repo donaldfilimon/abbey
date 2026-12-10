@@ -24,6 +24,12 @@ mod context;
 mod admin;
 #[path = "v4_tasks.rs"]
 mod tasks;
+#[path = "v4_automations.rs"]
+mod automations;
+#[path = "v4_actions.rs"]
+mod actions;
+#[path = "v4_events.rs"]
+mod events;
 #[path = "v4_turn.rs"]
 mod turn;
 

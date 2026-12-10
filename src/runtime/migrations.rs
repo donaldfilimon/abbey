@@ -3,7 +3,7 @@
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use thiserror::Error;
 
-pub(super) const CURRENT_SCHEMA_VERSION: i64 = 12;
+pub(super) const CURRENT_SCHEMA_VERSION: i64 = 13;
 
 const CREATE_LEDGER: &str = r#"
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -34,6 +34,8 @@ const MIGRATION_11: &str = include_str!("migration_11_local_approvals.sql");
 
 const MIGRATION_12: &str = include_str!("migration_12_v4_admin.sql");
 
+const MIGRATION_13: &str = include_str!("migration_13_v3_poll_events.sql");
+
 const MIGRATIONS: &[(i64, &str)] = &[
     (1, MIGRATION_1),
     (2, MIGRATION_2),
@@ -47,6 +49,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (10, MIGRATION_10),
     (11, MIGRATION_11),
     (12, MIGRATION_12),
+    (13, MIGRATION_13),
 ];
 
 #[derive(Debug, Error)]
