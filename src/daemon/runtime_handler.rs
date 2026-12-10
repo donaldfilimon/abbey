@@ -373,7 +373,9 @@ fn map_store_error(error: StoreError) -> HandlerFailure {
         | StoreError::ToolApprovalDigestMismatch
         | StoreError::ToolExecutionConflict
         | StoreError::ModelOperationConflict
-        | StoreError::ModelOperationCapacity => invalid_command_failure(),
+        | StoreError::ModelOperationCapacity
+        | StoreError::TrainingOperationConflict
+        | StoreError::TrainingOperationCapacity => invalid_command_failure(),
         StoreError::ToolApprovalNotFound(_) | StoreError::ToolExecutionNotFound(_) => {
             not_found_failure()
         }
@@ -381,7 +383,9 @@ fn map_store_error(error: StoreError) -> HandlerFailure {
         StoreError::AssistantConflict => {
             HandlerFailure::new("conflict", "resource conflicts with stored state")
         }
-        StoreError::ModelOperationNotFound(_) => not_found_failure(),
+        StoreError::ModelOperationNotFound(_) | StoreError::TrainingOperationNotFound(_) => {
+            not_found_failure()
+        }
         StoreError::CorruptData(_)
         | StoreError::Migration(_)
         | StoreError::Database(_)

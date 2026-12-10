@@ -28,6 +28,7 @@ mod projection;
 mod records;
 mod tool_approval;
 mod tool_execution;
+mod training_ops;
 mod v3_poll;
 mod v4;
 
@@ -41,6 +42,7 @@ pub use governed::local::AbbeyLocalApprovalAuthority;
 pub use model_operation::{
     ModelOperationKind, ModelOperationRecord, ModelOperationState, NewModelOperation,
 };
+pub use training_ops::{TrainingOperation, TrainingState, opaque_dataset_ref};
 use projection::{project_run_event, project_run_snapshot, validate_event_snapshot};
 pub use records::{ConversationBackend, NewRun, NewRunEvent, RunEvent, RunRecord};
 pub use tool_approval::{
@@ -90,6 +92,12 @@ pub enum StoreError {
     ModelOperationConflict,
     #[error("model operation ledger reached its bounded capacity")]
     ModelOperationCapacity,
+    #[error("training operation was not found: {0}")]
+    TrainingOperationNotFound(String),
+    #[error("training operation transition conflicts with durable state")]
+    TrainingOperationConflict,
+    #[error("training operation ledger reached its bounded capacity")]
+    TrainingOperationCapacity,
     #[error("runtime database contains invalid data: {0}")]
     CorruptData(&'static str),
     #[error(transparent)]
@@ -107,6 +115,7 @@ pub struct RuntimeStore {
     recovered_runs: usize,
     recovered_tool_executions: usize,
     recovered_model_operations: usize,
+    recovered_training_operations: usize,
     legacy_imported: bool,
 }
 
@@ -194,11 +203,17 @@ impl RuntimeStore {
         } else {
             0
         };
+        let recovered_training_operations = if recover_interrupted {
+            training_ops::recover_running_on(&mut conn, epoch_ms()?)?
+        } else {
+            0
+        };
         Ok(Self {
             conn: Mutex::new(conn),
             recovered_runs,
             recovered_tool_executions,
             recovered_model_operations,
+            recovered_training_operations,
             legacy_imported,
         })
     }
@@ -218,6 +233,12 @@ impl RuntimeStore {
     #[must_use]
     pub const fn recovered_model_operations(&self) -> usize {
         self.recovered_model_operations
+    }
+
+    /// Number of running training operations marked interrupted during this open.
+    #[must_use]
+    pub const fn recovered_training_operations(&self) -> usize {
+        self.recovered_training_operations
     }
 
     /// Whether this open committed a new legacy metadata snapshot.
