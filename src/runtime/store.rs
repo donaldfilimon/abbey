@@ -28,6 +28,7 @@ mod projection;
 mod records;
 mod tool_approval;
 mod tool_execution;
+mod federation;
 mod training_ops;
 mod v3_poll;
 mod v4;

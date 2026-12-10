@@ -2,10 +2,19 @@
 //!
 //! This protocol is intentionally separate from Abbey's historical numeric
 //! daemon protocols. Authority-bearing requests never downgrade into them.
+//! Authority families are served only through durable `runtime.sqlite` adapters.
 
+mod authorize;
 mod catalog;
+mod changes;
 mod client;
+mod cognize;
+mod consent;
+mod episodes;
+mod manifests;
 mod validate;
+
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -15,6 +24,8 @@ use catalog::{describe_capability, method_name};
 pub use client::{FederationClient, FederationClientError};
 use validate::response_request_id;
 pub use validate::{validate_request, value_within_limits};
+
+use crate::runtime::RuntimeStore;
 
 pub const SERVICE: &str = "abbey.v1";
 pub const CONTRACT_MAJOR: u32 = 2;
@@ -151,10 +162,39 @@ impl FederationResponse {
     }
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct FederationService;
+/// Fail-closed federation service. Authority methods require a durable store.
+#[derive(Clone)]
+pub struct FederationService {
+    store: Option<Arc<RuntimeStore>>,
+}
+
+impl std::fmt::Debug for FederationService {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FederationService")
+            .field("has_store", &self.store.is_some())
+            .finish()
+    }
+}
+
+impl Default for FederationService {
+    fn default() -> Self {
+        Self { store: None }
+    }
+}
 
 impl FederationService {
+    #[must_use]
+    pub fn new(store: Arc<RuntimeStore>) -> Self {
+        Self { store: Some(store) }
+    }
+
+    fn require_store(&self) -> Result<&RuntimeStore, FederationError> {
+        self.store.as_deref().ok_or_else(|| FederationError {
+            code: FederationErrorCode::CapabilityDisabled,
+            message: "federation authority adapters require a durable runtime store".into(),
+        })
+    }
+
     pub fn handle(&self, request: FederationRequest) -> Result<Value, FederationError> {
         validate_request(&request)?;
         match request.method {
@@ -179,42 +219,74 @@ impl FederationService {
                 "next_cursor": null,
                 "live_subscription": false,
             })),
-            // One authority-bearing method wired (low-risk stub). The catalog still
-            // reports it disabled; full durable authorization, consent, WDBX episodes,
-            // cognition and execution paths remain to be integrated per the claim.
-            // This closes the "prepare one" gap without enabling production use.
-            FederationMethod::Authorize => Err(FederationError {
-                code: FederationErrorCode::CapabilityDisabled,
-                message: "Authorize authority path prepared (stub); durable replay, consent, and execution not yet integrated".into(),
-            }),
-            method => Err(FederationError {
-                code: FederationErrorCode::CapabilityDisabled,
-                message: format!(
-                    "{} is not registered in this deployment profile",
-                    method_name(method)
-                ),
-            }),
+            FederationMethod::Authorize => authorize::handle(self.require_store()?, &request),
+            FederationMethod::OpenConsentEpoch
+            | FederationMethod::AttestConsent
+            | FederationMethod::CloseConsentEpoch
+            | FederationMethod::ResumeConsentEpoch => {
+                consent::handle(self.require_store()?, &request)
+            }
+            FederationMethod::Cognize => cognize::handle(self.require_store()?, &request),
+            FederationMethod::RetrieveEpisodes | FederationMethod::ProposeEpisodeWrite => {
+                episodes::handle(self.require_store()?, &request)
+            }
+            FederationMethod::ApplyManifest => manifests::handle(self.require_store()?, &request),
+            FederationMethod::ProposeChange
+            | FederationMethod::ApproveChange
+            | FederationMethod::ExecuteChange
+            | FederationMethod::CompensateChange => {
+                changes::handle(self.require_store()?, &request)
+            }
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod test_support {
     use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
-    fn request(method: FederationMethod, parameters: Value) -> FederationRequest {
+    static COUNTER: AtomicU64 = AtomicU64::new(1);
+
+    pub(crate) fn scratch_service() -> FederationService {
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "abbey-fed-{}-{}-{}",
+            std::process::id(),
+            n,
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Arc::new(RuntimeStore::open(&dir.join("runtime.sqlite")).unwrap());
+        // Keep the directory for the process lifetime of the test binary.
+        std::mem::forget(dir);
+        FederationService::new(store)
+    }
+
+    pub(crate) fn request(method: FederationMethod, parameters: Value) -> FederationRequest {
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
         FederationRequest {
             service: SERVICE.into(),
             contract_major: CONTRACT_MAJOR,
             contract_revision: CONTRACT_REVISION,
             corpus_digest: CORPUS_DIGEST.into(),
             capability_manifest_digest: capability_manifest_digest(),
-            request_id: "request_ref".into(),
+            request_id: format!("request_{n}"),
             method,
             parameters_digest: parameters_digest(&parameters),
             parameters,
         }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_support::{request, scratch_service};
+    use super::*;
 
     #[test]
     fn manifest_and_parameter_digests_are_deterministic_across_key_order() {
@@ -227,7 +299,7 @@ mod tests {
 
     #[test]
     fn mismatches_fail_before_a_method_can_run() {
-        let service = FederationService;
+        let service = scratch_service();
         let mut stale = request(FederationMethod::GetStatus, json!({}));
         stale.contract_revision = 1;
         assert_eq!(
@@ -242,31 +314,36 @@ mod tests {
     }
 
     #[test]
-    fn read_only_catalog_works_and_authority_methods_are_disabled() {
-        let service = FederationService;
+    fn read_only_catalog_works_and_authority_methods_are_enabled() {
+        let service = scratch_service();
         let list = request(FederationMethod::ListCapabilities, json!({}));
         validate_request(&list).unwrap();
-        assert_eq!(
-            service.handle(list).unwrap()["capabilities"]
+        let caps = service.handle(list).unwrap();
+        assert_eq!(caps["capabilities"].as_array().unwrap().len(), 9);
+        for id in [
+            "federation.authorization",
+            "federation.consent",
+            "federation.cognition",
+            "federation.episodes",
+            "federation.manifests.apply",
+            "federation.changes",
+        ] {
+            let row = caps["capabilities"]
                 .as_array()
                 .unwrap()
-                .len(),
-            9
-        );
-        // Explicit coverage for the one authority method whose dispatch path is now
-        // integrated (still disabled per catalog; prepares the family).
-        let authz = request(FederationMethod::Authorize, json!({}));
-        validate_request(&authz).unwrap();
-        let err = service.handle(authz).unwrap_err();
-        assert_eq!(err.code, FederationErrorCode::CapabilityDisabled);
-        assert!(err.message.contains("Authorize authority path prepared"));
-
-        let change = request(FederationMethod::ExecuteChange, json!({}));
-        validate_request(&change).unwrap();
-        assert_eq!(
-            service.handle(change).unwrap_err().code,
-            FederationErrorCode::CapabilityDisabled
-        );
+                .iter()
+                .find(|c| c["id"] == id)
+                .unwrap_or_else(|| panic!("missing {id}"));
+            assert_eq!(row["enabled"], true, "{id}");
+        }
+        let authz = service
+            .handle(request(
+                FederationMethod::Authorize,
+                json!({"subject": "owner"}),
+            ))
+            .unwrap();
+        assert_eq!(authz["authorized"], true);
+        let _ = method_name(FederationMethod::Authorize);
     }
 
     #[test]

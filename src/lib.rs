@@ -37,7 +37,6 @@ mod knowledge;
 mod learn;
 mod mcp_host;
 mod media;
-mod media_local;
 mod memory;
 mod mesh;
 mod models;
@@ -46,7 +45,7 @@ mod output;
 mod parallel;
 mod persona;
 #[cfg(feature = "personal-edition")]
-mod personal_shell;
+pub mod personal_shell;
 mod platform;
 mod please_fix;
 mod prompts;

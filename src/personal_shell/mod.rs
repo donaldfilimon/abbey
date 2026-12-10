@@ -1,13 +1,21 @@
-//! Personal edition only: the structured `shell.exec` contract.
+//! Personal edition only: structured `shell.exec` with audit, teardown, and stop.
 //!
-//! This module is contract validation; nothing here executes. It turns an
-//! untrusted JSON call into a bounded, argv-only [`contract::ShellExec`] or a
-//! specific [`contract::ShellRefusal`]. There is no spawn, no daemon, MCP or
-//! CLI wiring, and no claim change: `Edition::unrestricted_runtime_implemented`
-//! stays `false`, and `os_control`'s allowlist and confirmation are untouched.
+//! Validation is argv-only ([`contract`]); execution goes through the process-group
+//! supervisor ([`exec`]) after an append-only intent audit ([`audit`]). Emergency
+//! stop cancels every in-flight exec ([`stop`]).
+//!
+//! This is **not** the unrestricted runtime: [`crate::edition::Edition::unrestricted_runtime_implemented`]
+//! stays `false` until signed privileged helpers land (OB-10). `os_control`'s
+//! allowlist and `--confirm` are untouched in both editions. Dispatch is refused
+//! on MCP and network-worker surfaces — only owner-only local IPC may run a call.
 
-// The validated contract lands before its executor (authority plan Task 20);
-// until then only this module's own tests use it.
-#![cfg_attr(not(test), allow(dead_code))]
+mod audit;
+mod contract;
+mod exec;
+mod stop;
 
-pub(crate) mod contract;
+pub use contract::{ShellExec, ShellRefusal, validate};
+pub use exec::{
+    DispatchSurface, ShellExecError, ShellExecResult, ShellOutcome, emergency_stop, execute,
+    execute_validated,
+};
