@@ -25,6 +25,8 @@ not cause. Original 2026-08-09 occurrence remains unattributed.
 | parallel | 50 | 0 | 0.601 |
 | load | 50 | 0 | 0.969 |
 
+`parallel` here means `flake_repeat` omitted `--test-threads=1` while still filtering to a single test, so it is not concurrent multi-fixture journal-ownership evidence. Serial and load retain the Branch N measurement; a multi-test concurrent suite remains residual.
+
 Controls still present in-tree: `shared_state_control_reproduces_the_missing_pending_marker_symptom`, `the_pending_marker_observer_uses_the_recovery_paths_rule`.
 
 ## Manifests
