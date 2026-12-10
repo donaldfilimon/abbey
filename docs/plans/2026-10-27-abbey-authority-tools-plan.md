@@ -84,11 +84,11 @@ impl RuntimeStore {
 ```
 (The `v4_tasks` query type changes from `V4ConversationQuery` to `V4PageQuery` only if `V4Command::ListTasks` carries a `V4PageQuery`; otherwise keep the existing parameter type.)
 
-- [ ] **Step 1: Failing tests:** `a_created_task_snapshots_route_profile_and_budget_immutably`, `task_pages_keep_their_first_page_watermark_while_rows_change`, `retry_creates_a_new_attempt_and_never_reuses_the_run`, `restart_marks_running_attempts_interrupted_not_retried`, `a_failed_event_write_fails_the_task_command`. Each test owns a generated scratch state root.
-- [ ] **Step 2:** `./tools/cargo.sh test --locked --lib runtime::store::v4_tasks` → FAIL.
-- [ ] **Step 3:** Implement; replace the two task stubs in `v4_admin.rs`.
-- [ ] **Step 4:** Rerun → PASS; run the module serially (`-- --test-threads=1`) and in parallel → PASS both.
-- [ ] **Step 5:** Commit: `"Persist v4 tasks with immutable snapshots and interrupted recovery"`.
+- [x] **Step 1: Failing tests:** `a_created_task_snapshots_route_profile_and_budget_immutably`, `task_pages_keep_their_first_page_watermark_while_rows_change`, `retry_creates_a_new_attempt_and_never_reuses_the_run`, `restart_marks_running_attempts_interrupted_not_retried`, `a_failed_event_write_fails_the_task_command`. Each test owns a generated scratch state root.
+- [x] **Step 2:** `./tools/cargo.sh test --locked --lib runtime::store::v4_tasks` → FAIL.
+- [x] **Step 3:** Implement; replace the two task stubs in `v4_admin.rs`.
+- [x] **Step 4:** Rerun → PASS; run the module serially (`-- --test-threads=1`) and in parallel → PASS both.
+- [x] **Step 5:** Commit: `"Persist v4 tasks with immutable snapshots and interrupted recovery"`.
 
 ### Task 4: Durable automations bound to the schedule calculator
 

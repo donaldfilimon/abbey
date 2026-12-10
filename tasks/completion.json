@@ -481,6 +481,13 @@
             "src/app_core/v4/admin.rs",
             "tests/app_core_v4_contract.rs"
           ]
+        },
+        "durable_tasks": {
+          "status": "passed",
+          "refs": [
+            "docs/verification/2026-12-10-runtime-contracts-tasks.md",
+            "src/runtime/store/v4_tasks.rs"
+          ]
         }
       },
       "required_evidence": [

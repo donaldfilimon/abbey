@@ -22,6 +22,8 @@ const SERVED: &[V4Capability] = &[
     V4Capability::SubmitTurns,
     V4Capability::ReadTurns,
     V4Capability::ReadRoutes,
+    V4Capability::ReadTasks,
+    V4Capability::WriteTasks,
 ];
 
 /// Authorize a grant set that is entirely inside the served v4 surface.
@@ -138,20 +140,34 @@ pub(crate) fn handle(
                 .map_err(map_store)?;
             V4Event::Deleted(query)
         }
+        V4Command::ListTasks(query) => {
+            V4Event::Tasks(store.v4_tasks_page(&query).map_err(map_store)?)
+        }
+        V4Command::CreateTask(create) => V4Event::Task(Box::new(
+            store.v4_create_task(&create, now_ms).map_err(map_store)?,
+        )),
+        V4Command::ReadTask(query) => V4Event::Task(Box::new(
+            store.v4_task(&query.resource_id).map_err(map_store)?,
+        )),
+        V4Command::CancelTask(mutation) => V4Event::Task(Box::new(
+            store.v4_cancel_task(&mutation, now_ms).map_err(map_store)?,
+        )),
+        V4Command::RetryTask(retry) => V4Event::Task(Box::new(
+            store.v4_retry_task(&retry, now_ms).map_err(map_store)?,
+        )),
+        V4Command::PauseTask(mutation) => V4Event::Task(Box::new(
+            store.v4_pause_task(&mutation, now_ms).map_err(map_store)?,
+        )),
+        V4Command::ResumeTask(mutation) => V4Event::Task(Box::new(
+            store.v4_resume_task(&mutation, now_ms).map_err(map_store)?,
+        )),
         V4Command::ReadTaskEvents(_)
         | V4Command::ReadAction(_)
-        | V4Command::ListTasks(_)
-        | V4Command::CreateTask(_)
         | V4Command::ListAutomations(_)
         | V4Command::UpsertAutomation(_)
         | V4Command::ReadPermissionProfile(_)
         | V4Command::PutPermissionProfile(_)
         | V4Command::DecideAction(_)
-        | V4Command::ReadTask(_)
-        | V4Command::CancelTask(_)
-        | V4Command::RetryTask(_)
-        | V4Command::PauseTask(_)
-        | V4Command::ResumeTask(_)
         | V4Command::SetAutomationEnabled(_)
         | V4Command::RunAutomationNow(_) => {
             return Err(HandlerFailure::new(
@@ -476,6 +492,8 @@ mod tests {
                 V4Capability::SubmitTurns,
                 V4Capability::ReadTurns,
                 V4Capability::ReadRoutes,
+                V4Capability::ReadTasks,
+                V4Capability::WriteTasks,
             ]
         );
         assert!(authorizes(&result.granted, &V4Command::ListRoutes));

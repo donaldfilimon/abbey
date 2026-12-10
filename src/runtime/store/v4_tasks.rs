@@ -117,6 +117,30 @@ impl RuntimeStore {
         Ok(page)
     }
 
+    pub(crate) fn v4_cancel_task(
+        &self,
+        mutation: &V4TaskMutation,
+        now_ms: u64,
+    ) -> Result<V4Task, StoreError> {
+        self.v4_mutate_task(mutation, TaskMutationKind::Cancel, now_ms)
+    }
+
+    pub(crate) fn v4_pause_task(
+        &self,
+        mutation: &V4TaskMutation,
+        now_ms: u64,
+    ) -> Result<V4Task, StoreError> {
+        self.v4_mutate_task(mutation, TaskMutationKind::Pause, now_ms)
+    }
+
+    pub(crate) fn v4_resume_task(
+        &self,
+        mutation: &V4TaskMutation,
+        now_ms: u64,
+    ) -> Result<V4Task, StoreError> {
+        self.v4_mutate_task(mutation, TaskMutationKind::Resume, now_ms)
+    }
+
     pub(crate) fn v4_mutate_task(
         &self,
         mutation: &V4TaskMutation,
