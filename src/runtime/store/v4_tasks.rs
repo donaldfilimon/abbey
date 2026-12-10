@@ -348,6 +348,27 @@ fn correlatable_mutation_receipt(
     if task.task_id != mutation.task_id {
         return Err(StoreError::CorruptData("mutation receipt"));
     }
+    // CancelTask accepts CancelRequested and several terminal outcomes. After a
+    // restart, recovery may already have terminalized the attempt as Interrupted;
+    // preserve that correlatable terminal receipt instead of synthesizing a
+    // nonterminal CancelRequested that clears finished_at_ms.
+    if matches!(kind, TaskMutationKind::Cancel)
+        && matches!(
+            task.state,
+            V4TaskState::CancelRequested
+                | V4TaskState::Cancelled
+                | V4TaskState::Succeeded
+                | V4TaskState::Failed
+                | V4TaskState::Interrupted
+        )
+    {
+        if task.revision < mutation.expected_revision {
+            task.revision = mutation.expected_revision.saturating_add(1);
+        }
+        task.validate()
+            .map_err(|_| StoreError::CorruptData("mutation receipt"))?;
+        return Ok(task);
+    }
     let (task_state, run_state) = kind.receipt_states();
     task.state = task_state;
     task.current_attempt.state = run_state;
