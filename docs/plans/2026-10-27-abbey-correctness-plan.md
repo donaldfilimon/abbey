@@ -72,7 +72,7 @@ Background (`tasks/todo.md:602-652`): one 2026-08-09 failure of `tests/conversat
 - [x] **Step 2:** `python3 tools/flake_repeat.py --test conversation_identity_cutover --runs 50 --mode serial --out <dir>/serial`.
 - [x] **Step 3:** `... --runs 50 --mode parallel --out <dir>/parallel`.
 - [x] **Step 4:** `... --runs 50 --mode load --burners <logical CPUs> --out <dir>/load`.
-- [x] **Step 5:** Repeat Steps 2-4 for the `wdbx` and `personal-edition` cohorts by running the harness with `ABBEY_FLAKE_CARGO_ARGS="-p abbey --features wdbx"` / `"-p abbey --features personal-edition"` (add this pass-through to Task 2's tool if not present — test `test_extra_cargo_args_are_forwarded`, same TDD steps).
+- [ ] **Step 5:** Repeat Steps 2-4 for the `wdbx` and `personal-edition` cohorts by running the harness with `ABBEY_FLAKE_CARGO_ARGS="-p abbey --features wdbx"` / `"-p abbey --features personal-edition"` (add this pass-through to Task 2's tool if not present — test `test_extra_cargo_args_are_forwarded`, same TDD steps).
 - [x] **Step 6:** Manifest after; `python3 tools/source_manifest.py --compare` → identical, else the measurement is void.
 - [x] **Step 7:** Write `README.md`: counts per mode/cohort, machine, load level, and the sentence "this measures recurrence, not cause".
 
