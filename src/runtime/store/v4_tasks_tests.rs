@@ -282,6 +282,52 @@ fn metadata_open_leaves_running_tasks_untouched() {
 }
 
 #[test]
+fn cancel_replay_after_recovery_preserves_terminal_interrupted() {
+    use crate::app_core::{V4Command, V4Event};
+
+    let (root, store) = fixture();
+    let task = create(&store, "task:cancel-recover", "running");
+    {
+        let conn = store.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE v4_task_attempts SET state='running' WHERE task_id=?1",
+            rusqlite::params![task.task_id],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE v4_tasks SET revision=revision+1, state='running', updated_at_ms=?2 WHERE task_id=?1",
+            rusqlite::params![task.task_id, 1_700_000_000_050i64],
+        )
+        .unwrap();
+    }
+    let running = store.v4_task(&task.task_id).unwrap();
+    let cancel = V4TaskMutation {
+        task_id: running.task_id.clone(),
+        expected_revision: running.revision,
+        operation_id: "task:cancel-recover-1".parse().unwrap(),
+    };
+    let cancelled = store.v4_cancel_task(&cancel, 1_700_000_000_100).unwrap();
+    assert_eq!(cancelled.state, V4TaskState::CancelRequested);
+    assert_eq!(store.v4_recover_tasks(1_700_000_000_200).unwrap(), 1);
+    let interrupted = store.v4_task(&task.task_id).unwrap();
+    assert_eq!(interrupted.state, V4TaskState::Interrupted);
+    assert!(interrupted.current_attempt.finished_at_ms.is_some());
+    let replay = store.v4_cancel_task(&cancel, 1_700_000_000_300).unwrap();
+    assert_eq!(replay.state, V4TaskState::Interrupted);
+    assert_eq!(replay.current_attempt.state, RunState::Interrupted);
+    assert!(replay.current_attempt.finished_at_ms.is_some());
+    assert!(
+        V4Command::CancelTask(cancel).matches_event(&V4Event::Task(Box::new(replay.clone())))
+    );
+    // Storage stays terminal; replay must not rewrite it.
+    let live = store.v4_task(&task.task_id).unwrap();
+    assert_eq!(live.state, V4TaskState::Interrupted);
+    assert_eq!(live.revision, interrupted.revision);
+    drop(store);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn pause_resume_replay_returns_correlatable_receipt_state() {
     use crate::app_core::{V4Command, V4Event};
 
