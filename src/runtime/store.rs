@@ -19,6 +19,7 @@ const MAX_EVENT_PAYLOAD_BYTES: usize = 16 * 1024;
 
 mod audit;
 mod codec;
+mod federation;
 mod governed;
 mod identity;
 mod model_operation;
@@ -28,7 +29,6 @@ mod projection;
 mod records;
 mod tool_approval;
 mod tool_execution;
-mod federation;
 mod training_ops;
 mod v3_poll;
 mod v4;
@@ -43,7 +43,6 @@ pub use governed::local::AbbeyLocalApprovalAuthority;
 pub use model_operation::{
     ModelOperationKind, ModelOperationRecord, ModelOperationState, NewModelOperation,
 };
-pub use training_ops::{TrainingOperation, TrainingState, opaque_dataset_ref};
 use projection::{project_run_event, project_run_snapshot, validate_event_snapshot};
 pub use records::{ConversationBackend, NewRun, NewRunEvent, RunEvent, RunRecord};
 pub use tool_approval::{
@@ -54,6 +53,7 @@ pub use tool_execution::{
     ToolExecutionEvent, ToolExecutionOutcome, ToolExecutionPreparation, ToolExecutionRecord,
     ToolExecutionState,
 };
+pub use training_ops::{TrainingOperation, TrainingState, opaque_dataset_ref};
 
 #[derive(Debug, Error)]
 pub enum StoreError {
@@ -209,14 +209,20 @@ impl RuntimeStore {
         } else {
             0
         };
-        Ok(Self {
+        let store = Self {
             conn: Mutex::new(conn),
             recovered_runs,
             recovered_tool_executions,
             recovered_model_operations,
             recovered_training_operations,
             legacy_imported,
-        })
+        };
+        // Authoritative opens recover interrupted v4 tasks the same way as runs /
+        // tool executions / model ops. Metadata-only opens leave them untouched.
+        if recover_interrupted {
+            store.v4_recover_tasks(epoch_ms()?)?;
+        }
+        Ok(store)
     }
 
     #[must_use]

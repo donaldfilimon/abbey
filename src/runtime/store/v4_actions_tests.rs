@@ -1,7 +1,7 @@
 use super::*;
 use crate::app_core::{
     V4Action, V4ActionDecision, V4ActionDecisionKind, V4ActionQuery, V4ActionState,
-    V4PermissionProfile, V4TaskCreate, V4TaskExecutionKind,
+    V4PermissionProfile, V4ProfilePut, V4TaskCreate, V4TaskExecutionKind,
 };
 
 fn profile() -> V4PermissionProfile {
@@ -25,7 +25,14 @@ fn fixture_with_task() -> (std::path::PathBuf, RuntimeStore, crate::app_core::V4
     std::fs::create_dir_all(&root).unwrap();
     let store = RuntimeStore::open(&RuntimeStore::path_for_state_dir(&root)).unwrap();
     store
-        .v4_put_permission_profile(&profile(), 1_700_000_000_000)
+        .v4_put_profile(
+            &V4ProfilePut {
+                operation_id: "profile:action-seed".parse().unwrap(),
+                expected_revision: None,
+                profile: profile(),
+            },
+            1_700_000_000_000,
+        )
         .unwrap();
     let conversation = store
         .v4_create_conversation("actions", 1_700_000_000_000)
