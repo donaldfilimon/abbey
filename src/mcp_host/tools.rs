@@ -64,7 +64,7 @@ pub enum EffectClass {
 pub struct ToolError(pub String);
 
 impl ToolError {
-    fn new(message: impl Into<String>) -> Self {
+    pub(super) fn new(message: impl Into<String>) -> Self {
         Self(message.into())
     }
 }
@@ -331,6 +331,14 @@ fn app_payload(command: AppCommand) -> Result<Value, ToolError> {
 
 fn status_handler(arguments: &Value) -> Result<Value, ToolError> {
     reject_unknown_keys(arguments, &[])?;
+    // Test-only seam for `tests/mcp_conformance.rs` cooperative-cancel coverage.
+    // Unset in production; ignored when empty or unparseable.
+    if let Ok(raw) = std::env::var("ABBEY_MCP_CONFORMANCE_SLOW_MS")
+        && let Ok(ms) = raw.parse::<u64>()
+        && ms > 0
+    {
+        std::thread::sleep(std::time::Duration::from_millis(ms.min(5_000)));
+    }
     app_payload(AppCommand::Status)
 }
 

@@ -38,6 +38,10 @@
 //! | [`MAX_HTTP_HEADERS`] | `http::tests::too_many_header_lines_are_rejected` |
 //! | [`MAX_HTTP_SESSIONS`] | `http::session::tests::sessions_are_capped_and_idle_entries_are_reclaimed` |
 //! | [`HTTP_SESSION_IDLE_TIMEOUT`] | `http::session::tests::sessions_are_capped_and_idle_entries_are_reclaimed` |
+//! | [`MAX_SSE_BUFFER_EVENTS`] | `tests/mcp_conformance.rs::a_slow_consumer_is_disconnected_at_the_buffer_ceiling` |
+//! | [`MAX_SSE_EVENT_BYTES`] | `http::stream::tests::an_oversized_sse_payload_is_refused` |
+//! | [`SSE_IDLE_TIMEOUT`] | `http::stream::tests::sse_idle_timeout_is_the_documented_ceiling` |
+//! | [`CANCEL_POLL_INTERVAL`] | `tests/mcp_conformance.rs::notifications_cancelled_stops_an_in_flight_request` |
 
 use std::time::Duration;
 
@@ -146,3 +150,25 @@ pub const HTTP_SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 /// transport's numbers documents all of them. `--port 0` asks the OS for an
 /// ephemeral port, which is what the tests use.
 pub const DEFAULT_HTTP_PORT: u16 = 8787;
+
+/// Maximum SSE events retained per session for resumability.
+///
+/// A producer that would push past this ceiling disconnects every slow GET
+/// consumer for that session rather than growing without bound. Boundary test:
+/// `tests/mcp_conformance.rs::a_slow_consumer_is_disconnected_at_the_buffer_ceiling`.
+pub const MAX_SSE_BUFFER_EVENTS: usize = 32;
+
+/// Maximum bytes of SSE `data:` payload retained per buffered event.
+///
+/// Oversized payloads are refused at push time so a single event cannot pin
+/// the session buffer. Boundary test:
+/// `http::stream::tests::an_oversized_sse_payload_is_refused`.
+pub const MAX_SSE_EVENT_BYTES: usize = 64 * 1024;
+
+/// How long a GET SSE consumer may wait for the next event before the server
+/// closes the stream cleanly.
+pub const SSE_IDLE_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Poll interval while waiting for a tool worker, used so
+/// `notifications/cancelled` can land cooperatively before the hard deadline.
+pub const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(20);
