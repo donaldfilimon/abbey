@@ -47,11 +47,9 @@ fn ollama_lists_model_once(path: &Path, model: &str) -> Option<bool> {
             poll_interval: Duration::from_millis(10),
         };
         match run_with_checkpoint(&spec, &limits, || false) {
-            Ok(SupervisorOutcome::Exited { status, stdout, .. }) => Some(listing_contains_model(
-                status.success(),
-                &stdout,
-                model,
-            )),
+            Ok(SupervisorOutcome::Exited { status, stdout, .. }) => {
+                Some(listing_contains_model(status.success(), &stdout, model))
+            }
             // Truncation is deterministic for a given listing, so it is an answer,
             // not a transient miss: a retry would truncate identically.
             Ok(SupervisorOutcome::StdoutLimit | SupervisorOutcome::StderrLimit) => Some(false),
@@ -150,5 +148,4 @@ mod tests {
         );
         std::fs::remove_file(path).unwrap();
     }
-
 }

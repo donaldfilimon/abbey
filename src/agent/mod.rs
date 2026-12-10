@@ -166,8 +166,8 @@ fn env_flag(name: &str, default: bool) -> bool {
 mod backend;
 mod ollama_probe;
 
-pub(crate) use ollama_probe::ollama_lists_model;
 pub use backend::{AgentBackend, resolve_agent, resolve_agent_for, strip_ansi};
+pub(crate) use ollama_probe::ollama_lists_model;
 
 pub use crate::host::{max_prompt_argv_bytes, which_bin};
 

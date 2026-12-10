@@ -12,9 +12,11 @@ see `docs/verification/2026-12-10-mcp-revision.md`.
    - Cooperative cancel: `notifications/cancelled` trips a shared
      `CancelBoard`; in-flight `tools/call` returns HTTP 202 with an empty body
      and no JSON-RPC result.
-   - Bounded SSE: `GET /mcp` with `Accept: text/event-stream` resumes via
-     `Last-Event-ID` within `MAX_SSE_BUFFER_EVENTS` (32); overflow disconnects
-     slow consumers.
+   - Bounded SSE: `GET /mcp` listens for server-originated messages; ordinary
+     POST JSON responses are not broadcast onto GET. `Last-Event-ID` resumes
+     retained stream events within `MAX_SSE_BUFFER_EVENTS` (32); vanished
+     cursors after overflow return HTTP 409 / `Disconnected` rather than
+     idling.
 
 2. **Advertise resources/prompts/tasks only for registered read-only handlers**
    - Shipped `SAFE_RESOURCES` advertises `resources`; empty `SAFE_PROMPTS` /
@@ -39,9 +41,11 @@ see `docs/verification/2026-12-10-mcp-revision.md`.
 Primary test ids:
 
 - `tests/mcp_conformance.rs::notifications_cancelled_stops_an_in_flight_request`
-- `tests/mcp_conformance.rs::get_stream_resumes_from_last_event_id_within_bounds`
-- `tests/mcp_conformance.rs::a_slow_consumer_is_disconnected_at_the_buffer_ceiling`
+- `tests/mcp_conformance.rs::get_does_not_broadcast_post_json_responses`
+- `tests/mcp_conformance.rs::unknown_last_event_id_is_rejected_instead_of_idling`
 - `tests/mcp_conformance.rs::a_stale_or_cross_client_session_is_refused`
+- `mcp_host::tests::stdio_cancel_stops_an_in_flight_tool_call`
+- `mcp_host::http::stream::tests::expired_last_event_id_is_disconnected_not_silent`
 - `tests/mcp_conformance.rs::capabilities_list_resources_only_when_a_read_only_handler_is_registered`
 - `tests/mcp_conformance.rs::an_unregistered_prompt_is_never_advertised`
 - `tests/mcp_conformance.rs::served_mcp_never_lists_shell_exec_in_any_edition`
