@@ -1619,11 +1619,10 @@ the repository:
       indistinguishable from any other. The last one is also coupled to the
       pinned ABI revision, whose `RunContext::finish` reports
       `StopReason::Completed` without consulting the elapsed duration.
-- [ ] **The model artifact storage root is not edition-scoped** (#80 "Keep the
-      model artifact storage root edition-scoped"). The root is resolved by the
-      sibling ABI crate's `StorageRoot` (keyed on `ABI_MODELS_DIR`), so the
-      safe and personal editions share one model store; the fix is a
-      cross-repo, edition-qualified variable.
+- [x] **The model artifact storage root is not edition-scoped** (#80 "Keep the
+      model artifact storage root edition-scoped"). Closed on Class A platforms
+      Branch A: Abbey-only `MODELS_DIR` scoping + refuse differing
+      `ABI_MODELS_DIR` (`docs/verification/2026-12-10-model-store-isolation-branch-a.md`).
 
 **2026-10-23 ABI governed relay integration checkpoint (no claim promotion):**
 

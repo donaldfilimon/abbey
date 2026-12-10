@@ -207,6 +207,32 @@ fn fixed_paths_bind_edition_and_ignore_environment_overrides() {
         root.join(".local/state/abbey-personal/daemon/abbey-personal-daemon.sock")
     );
 }
+
+/// Desktop discovery selects the edition-matched bootstrap paths only.
+#[test]
+fn desktop_discovers_the_edition_matched_user_service() {
+    let root = Path::new("/example/home");
+    let active = InstalledServicePaths::for_home(crate::edition::ACTIVE, root);
+    let other = match crate::edition::ACTIVE {
+        Edition::Safe => InstalledServicePaths::for_home(Edition::Personal, root),
+        Edition::Personal => InstalledServicePaths::for_home(Edition::Safe, root),
+    };
+    assert_ne!(active.config, other.config);
+    assert_ne!(active.socket, other.socket);
+    assert!(
+        active
+            .config
+            .ends_with(format!("{}-user-service", crate::edition::ACTIVE.slug()))
+    );
+    assert_eq!(
+        active.socket,
+        crate::edition::ACTIVE.daemon_socket_path(
+            &root
+                .join(".local/state")
+                .join(crate::edition::ACTIVE.slug())
+        )
+    );
+}
 #[cfg(not(target_os = "linux"))]
 #[test]
 fn production_discovery_is_disabled_on_this_host() {

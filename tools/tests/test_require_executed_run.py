@@ -14,13 +14,24 @@ SPEC.loader.exec_module(module)
 class RunEvidence(unittest.TestCase):
     expected_sha = "a" * 40
 
-    def evidence(self, run: dict, jobs: list[dict]) -> tuple[bool, str]:
+    def evidence(
+        self,
+        run: dict,
+        jobs: list[dict],
+        *,
+        require_platforms: tuple[str, ...] = (),
+    ) -> tuple[bool, str]:
         complete_run = {
             "path": module.RUST_WORKFLOW_PATH,
             "head_sha": self.expected_sha,
             **run,
         }
-        return module.run_is_real_evidence(complete_run, jobs, self.expected_sha)
+        return module.run_is_real_evidence(
+            complete_run,
+            jobs,
+            self.expected_sha,
+            require_platforms=require_platforms,
+        )
 
     def primary_job(self, *, conclusion: str = "success") -> dict:
         return {
@@ -29,6 +40,21 @@ class RunEvidence(unittest.TestCase):
             "steps": [
                 {"name": name, "conclusion": "success"}
                 for name in sorted(module.REQUIRED_PRIMARY_STEPS)
+            ],
+        }
+
+    def macos_job(self, *, conclusion: str = "success") -> dict:
+        job = self.primary_job(conclusion=conclusion)
+        job["name"] = module.MACOS_JOB
+        return job
+
+    def windows_job(self, *, conclusion: str = "success") -> dict:
+        return {
+            "name": module.WINDOWS_JOB,
+            "conclusion": conclusion,
+            "steps": [
+                {"name": name, "conclusion": "success"}
+                for name in sorted(module.REQUIRED_WINDOWS_STEPS)
             ],
         }
 
@@ -214,3 +240,60 @@ class RunEvidence(unittest.TestCase):
         ok, reason = self.evidence(run, [incomplete])
         self.assertFalse(ok)
         self.assertIn("missing successful required steps", reason)
+
+    def test_require_executed_run_rejects_a_run_whose_qualifying_job_was_skipped(
+        self,
+    ) -> None:
+        run = {"status": "completed", "conclusion": "success"}
+        jobs = [
+            self.macos_job(),
+            self.primary_job(conclusion="skipped"),
+            self.windows_job(conclusion="skipped"),
+        ]
+        ok, reason = self.evidence(
+            run, jobs, require_platforms=("macos", "linux", "windows")
+        )
+        self.assertFalse(ok)
+        self.assertIn("skipped", reason)
+
+    def test_require_executed_run_rejects_a_stale_head(self) -> None:
+        run = {
+            "status": "completed",
+            "conclusion": "success",
+            "head_sha": "b" * 40,
+        }
+        ok, reason = self.evidence(run, [self.primary_job()])
+        self.assertFalse(ok)
+        self.assertIn("head SHA", reason)
+
+    def test_require_executed_run_requires_all_three_platform_jobs_when_asked(
+        self,
+    ) -> None:
+        run = {"status": "completed", "conclusion": "success"}
+        incomplete = [self.macos_job(), self.primary_job()]
+        ok, reason = self.evidence(
+            run, incomplete, require_platforms=("macos", "linux", "windows")
+        )
+        self.assertFalse(ok)
+        self.assertIn("was not scheduled", reason)
+
+        complete = [self.macos_job(), self.primary_job(), self.windows_job()]
+        ok, reason = self.evidence(
+            run, complete, require_platforms=("macos", "linux", "windows")
+        )
+        self.assertTrue(ok, reason)
+        self.assertIn("job(s) executed", reason)
+
+    def test_cancelled_jobs_never_count_as_success(self) -> None:
+        run = {"status": "completed", "conclusion": "cancelled"}
+        jobs = [self.primary_job(), self.macos_job(conclusion="cancelled")]
+        ok, reason = self.evidence(run, jobs)
+        self.assertFalse(ok)
+        self.assertIn("cancelled", reason)
+
+        # Even a green run conclusion cannot launder a cancelled sibling job.
+        run = {"status": "completed", "conclusion": "success"}
+        jobs = [self.primary_job(), {"name": "cleanup", "conclusion": "cancelled", "steps": []}]
+        ok, reason = self.evidence(run, jobs)
+        self.assertFalse(ok)
+        self.assertIn("cancelled", reason)

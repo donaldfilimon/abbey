@@ -634,14 +634,22 @@ class DesktopReleaseWorkflowGuards(unittest.TestCase):
     def test_release_token_is_contents_write_as_the_documented_exemption(self) -> None:
         # The one deliberate exemption to the read-only token rule: creating
         # the draft release requires contents: write on the default token,
-        # and this file has no fork-reachable trigger, so the elevated token
+        # and provenance attestation needs id-token + attestations write.
+        # This file has no fork-reachable trigger, so the elevated token
         # can never act on foreign code. The plain read-only block must NOT
         # be present — an unnoticed downgrade would silently break release
         # creation, while an unnoticed write elsewhere must fail this guard.
         self.assertIsNotNone(
-            re.search(r"^permissions:\n  contents: write\s*$", self.text, re.MULTILINE),
-            "release workflow must declare exactly `permissions:\n  contents: write` "
-            "(the single release-creation exemption)",
+            re.search(
+                r"^permissions:\n"
+                r"  contents: write\n"
+                r"  id-token: write\n"
+                r"  attestations: write\s*$",
+                self.text,
+                re.MULTILINE,
+            ),
+            "release workflow must declare contents/id-token/attestations write "
+            "(release-creation + provenance exemption)",
         )
         self.assertIsNone(
             re.search(r"^permissions:\n  contents: read\s*$", self.text, re.MULTILINE),
@@ -794,4 +802,31 @@ class DesktopReleaseWorkflowGuards(unittest.TestCase):
         )
         self.assertIn("for checkout in abbey abi wdbx; do", self.job)
         self.assertIn('rm -rf "$GITHUB_WORKSPACE/${checkout}"', self.job)
+
+    def test_release_jobs_verify_artifact_signature_and_provenance_per_edition(
+        self,
+    ) -> None:
+        # Both editions must be signature-checked and provenance-attested
+        # before the draft release is assembled. A release that ships only
+        # one edition's attestation cannot close three-platform artifact CI.
+        self.assertIn("Verify both updater artifacts against the pinned public key", self.job)
+        self.assertIn('ABBEY_DESKTOP_UPDATE_ARTIFACT="../../target/release/bundle/macos/${print}.app.tar.gz"', self.job)
+        self.assertIn("for print in Abbey \"Abbey Personal\"; do", self.job)
+        self.assertIn("Attest safe edition updater artifact provenance", self.job)
+        self.assertIn("Attest personal edition updater artifact provenance", self.job)
+        self.assertEqual(
+            self.job.count("actions/attest-build-provenance@e8998f949211af0d879dc9ca2179ae820875494e"),
+            2,
+        )
+        self.assertIn(
+            "subject-path: abbey/target/release/bundle/macos/Abbey.app.tar.gz",
+            self.job,
+        )
+        self.assertIn(
+            "subject-path: abbey/target/release/bundle/macos/Abbey Personal.app.tar.gz",
+            self.job,
+        )
+        self.assertIn("Verify attestation subjects exist for both editions", self.job)
+        self.assertIn("Abbey.app.tar.gz.sig", self.job)
+        self.assertIn("Abbey Personal.app.tar.gz.sig", self.job)
 

@@ -52,14 +52,36 @@ REQUIRED_HOSTED_FORK_STEPS = {
     "Build the real ABI binary",
     "Gate all portable Abbey modes",
 }
+WINDOWS_JOB = "qualification (Windows 11 ARM64 CLI)"
+REQUIRED_WINDOWS_STEPS = {
+    "Refuse reparse points before checkout",
+    "Check out Abbey",
+    "Refuse workspace reparse points and allocate scratch",
+    "Check out public dependencies using provisioned Git Bash",
+    "Install pinned ABI native ARM64 toolchain",
+    "Install pinned Abbey native ARM64 toolchain",
+    "Native Windows 11 ARM64 CLI qualification",
+    "Clean runner workspace",
+}
 QUALIFYING_JOBS = {
     PRIMARY_JOB: REQUIRED_PRIMARY_STEPS,
     MACOS_JOB: REQUIRED_PRIMARY_STEPS,
     HOSTED_FORK_JOB: REQUIRED_HOSTED_FORK_STEPS,
+    WINDOWS_JOB: REQUIRED_WINDOWS_STEPS,
+}
+PLATFORM_JOBS = {
+    "macos": MACOS_JOB,
+    "linux": PRIMARY_JOB,
+    "windows": WINDOWS_JOB,
 }
 
+
 def run_is_real_evidence(
-    run: dict, jobs: list[dict], expected_head_sha: str
+    run: dict,
+    jobs: list[dict],
+    expected_head_sha: str,
+    *,
+    require_platforms: tuple[str, ...] = (),
 ) -> tuple[bool, str]:
     """Return (is_evidence, reason) for one workflow run.
 
@@ -87,6 +109,12 @@ def run_is_real_evidence(
     if in_progress:
         names = ", ".join(str(j.get("name")) for j in in_progress)
         return False, f"run still in progress: {len(in_progress)} job(s) not yet finished ({names})"
+
+    # Cancelled jobs never count as success, even when siblings succeeded.
+    cancelled = [j for j in jobs if j.get("conclusion") == "cancelled"]
+    if cancelled:
+        names = ", ".join(str(j.get("name")) for j in cancelled)
+        return False, f"cancelled job(s) never count as success ({names})"
 
     # Now check for truly skipped jobs vs executed jobs
     # At this point, no job has conclusion=None, so all are either "skipped" or something else
@@ -121,6 +149,13 @@ def run_is_real_evidence(
         ran = [step for step in steps if step.get("conclusion") != "skipped"]
         if not ran:
             return False, f"successful job {job.get('name')!r} executed no steps"
+        cancelled_steps = [
+            step for step in ran if step.get("conclusion") == "cancelled"
+        ]
+        if cancelled_steps:
+            return False, (
+                f"successful job {job.get('name')!r} contains cancelled steps"
+            )
         failed_steps = [step for step in ran if step.get("conclusion") != "success"]
         if failed_steps:
             return False, f"successful job {job.get('name')!r} contains failed steps"
@@ -140,6 +175,26 @@ def run_is_real_evidence(
                 f"{', '.join(missing)}"
             )
 
+    if require_platforms:
+        required_names = []
+        for platform in require_platforms:
+            key = platform.strip().lower()
+            if key not in PLATFORM_JOBS:
+                return False, f"unknown platform {platform!r} for --require-platforms"
+            required_names.append(PLATFORM_JOBS[key])
+        by_name = {str(job.get("name")): job for job in jobs}
+        for name in required_names:
+            job = by_name.get(name)
+            if job is None:
+                return False, f"required platform job {name!r} was not scheduled"
+            if job.get("conclusion") == "skipped":
+                return False, f"required platform job {name!r} was skipped"
+            if job.get("conclusion") != "success":
+                return False, (
+                    f"required platform job {name!r} conclusion is "
+                    f"{job.get('conclusion')!r}"
+                )
+
     if run.get("conclusion") != "success":
         return False, f"completed run did not succeed: conclusion is {run.get('conclusion')!r}"
 
@@ -150,11 +205,39 @@ def run_is_real_evidence(
     )
 
 
+def parse_argv(argv: list[str]) -> tuple[str, tuple[str, ...]]:
+    if not argv:
+        raise ValueError("usage: require_executed_run.py <run-id> [--require-platforms macos,linux,windows]")
+    run_id = argv[0]
+    require_platforms: tuple[str, ...] = ()
+    rest = argv[1:]
+    i = 0
+    while i < len(rest):
+        arg = rest[i]
+        if arg == "--require-platforms":
+            if i + 1 >= len(rest):
+                raise ValueError("--require-platforms needs a comma-separated value")
+            raw = rest[i + 1]
+            platforms = tuple(part for part in raw.split(",") if part.strip())
+            if not platforms:
+                raise ValueError("--require-platforms needs at least one platform")
+            require_platforms = platforms
+            i += 2
+            continue
+        raise ValueError(f"unexpected argument: {arg}")
+    return run_id, require_platforms
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
-        print("usage: require_executed_run.py <run-id>", file=sys.stderr)
+    try:
+        run_id, require_platforms = parse_argv(argv[1:])
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        print(
+            "usage: require_executed_run.py <run-id> [--require-platforms macos,linux,windows]",
+            file=sys.stderr,
+        )
         return 2
-    run_id = argv[1]
     repo = "donaldfilimon/abbey"
     expected_head_sha = subprocess.run(
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
@@ -171,7 +254,9 @@ def main(argv: list[str]) -> int:
             capture_output=True, text=True, check=True,
         ).stdout
     ).get("jobs", [])
-    ok, reason = run_is_real_evidence(run, jobs, expected_head_sha)
+    ok, reason = run_is_real_evidence(
+        run, jobs, expected_head_sha, require_platforms=require_platforms
+    )
     print(f"{'EVIDENCE' if ok else 'NOT EVIDENCE'}: {reason}")
     return 0 if ok else 1
 

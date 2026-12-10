@@ -28,11 +28,14 @@ concurrency:
   cancel-in-progress: true
 
 # Deliberate exemption: creating the draft release is this job's purpose and
-# needs contents: write on the default GITHUB_TOKEN. There is still no
-# fork-reachable trigger in this file, so the elevated token is never exposed
-# to foreign code.
+# needs contents: write on the default GITHUB_TOKEN. Artifact provenance
+# attestation additionally needs id-token + attestations write. There is still
+# no fork-reachable trigger in this file, so the elevated token is never
+# exposed to foreign code.
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -197,6 +200,28 @@ jobs:
             ABBEY_DESKTOP_UPDATE_ARTIFACT="../../target/release/bundle/macos/${print}.app.tar.gz" \
               cargo test --quiet --locked -p abbey-desktop --test updater_signature -- --nocapture
           done
+
+      # Sigstore provenance per edition: the draft release must carry
+      # attestations for both the safe and personal updater tarballs so a
+      # later three-platform artifact CI run can require signature and
+      # provenance together. Subject paths are edition-distinct on purpose.
+      - name: Attest safe edition updater artifact provenance
+        uses: actions/attest-build-provenance@e8998f949211af0d879dc9ca2179ae820875494e # v2.4.0
+        with:
+          subject-path: abbey/target/release/bundle/macos/Abbey.app.tar.gz
+
+      - name: Attest personal edition updater artifact provenance
+        uses: actions/attest-build-provenance@e8998f949211af0d879dc9ca2179ae820875494e # v2.4.0
+        with:
+          subject-path: abbey/target/release/bundle/macos/Abbey Personal.app.tar.gz
+
+      - name: Verify attestation subjects exist for both editions
+        working-directory: abbey
+        run: |
+          test -f target/release/bundle/macos/Abbey.app.tar.gz
+          test -f "target/release/bundle/macos/Abbey Personal.app.tar.gz"
+          test -f target/release/bundle/macos/Abbey.app.tar.gz.sig
+          test -f "target/release/bundle/macos/Abbey Personal.app.tar.gz.sig"
 
       - name: Assemble updater feeds for both editions
         working-directory: abbey/desktop

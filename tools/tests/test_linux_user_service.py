@@ -218,6 +218,49 @@ class ServiceTests(unittest.TestCase):
         self.assertNotIn(personal.token.read_text(), calls)
         self.assertNotIn('enable', calls)
 
+    def test_personal_and_safe_units_never_share_a_name_or_state_dir(self):
+        safe = self.controller(); safe.install()
+        self.make_cli('abbey-personal', 'abbey-personal-daemon', 'personal')
+        personal = self.controller(); personal.install()
+        self.assertNotEqual(safe.unit.name, personal.unit.name)
+        self.assertNotEqual(safe.unit, personal.unit)
+        self.assertNotEqual(safe.state, personal.state)
+        self.assertNotEqual(safe.config, personal.config)
+        self.assertNotEqual(safe.token, personal.token)
+        self.assertEqual(safe.unit.name, 'abbeyd.service')
+        self.assertEqual(personal.unit.name, 'abbey-personal-daemon.service')
+        self.assertTrue(str(safe.state).endswith('/abbey'))
+        self.assertTrue(str(personal.state).endswith('/abbey-personal'))
+        # Generated unit bodies must keep edition-specific ExecStart binaries
+        # (paths are systemd-quoted, so compare the quoted form).
+        safe_unit = safe.unit.read_text()
+        personal_unit = personal.unit.read_text()
+        safe_daemon = service.quote(safe.daemon, executable=True)
+        personal_daemon = service.quote(personal.daemon, executable=True)
+        self.assertIn(safe_daemon, safe_unit)
+        self.assertNotIn(personal_daemon, safe_unit)
+        self.assertIn(personal_daemon, personal_unit)
+        self.assertNotIn(safe_daemon, personal_unit)
+        self.assertIn(safe.marker.strip(), safe_unit)
+        self.assertIn(personal.marker.strip(), personal_unit)
+
+    def test_uninstall_retains_user_state(self):
+        c = self.controller(); c.install(); c.start()
+        bearer = c.token.read_bytes()
+        (c.state / 'runtime.sqlite').write_text('keep-me')
+        (c.state / 'memory').mkdir()
+        (c.state / 'memory' / 'note.txt').write_text('retained')
+        (c.config / 'extra.conf').write_text('hand-authored')
+        c.uninstall()
+        self.assertFalse(c.unit.exists())
+        self.assertTrue(c.token.exists())
+        self.assertEqual(c.token.read_bytes(), bearer)
+        self.assertEqual((c.state / 'runtime.sqlite').read_text(), 'keep-me')
+        self.assertEqual((c.state / 'memory' / 'note.txt').read_text(), 'retained')
+        self.assertEqual((c.config / 'extra.conf').read_text(), 'hand-authored')
+        self.assertTrue(c.config.is_dir())
+        self.assertTrue(c.state.is_dir())
+
     def test_bounded_output_and_foreign_owner(self):
         noisy = self.bin / 'noisy'
         noisy.write_text('#!' + sys.executable + ' -S\nprint("x" * 70000)\n')
