@@ -23,7 +23,7 @@ fn migration_adds_training_ops_without_touching_applied_rows() {
 
     apply(&mut conn, "2026-10-27T00:00:01Z").unwrap();
     assert_eq!(current_version(&conn).unwrap(), CURRENT_SCHEMA_VERSION);
-    assert_eq!(CURRENT_SCHEMA_VERSION, 14);
+    assert_eq!(CURRENT_SCHEMA_VERSION, 15);
     let after_models: i64 = conn
         .query_row("SELECT COUNT(*) FROM model_operations", [], |row| row.get(0))
         .unwrap();
@@ -32,12 +32,20 @@ fn migration_adds_training_ops_without_touching_applied_rows() {
         .unwrap();
     assert_eq!(before_models, after_models);
     assert_eq!(before_conversations, after_conversations);
-    let exists: i64 = conn
+    let training: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='training_operations'",
             [],
             |row| row.get(0),
         )
         .unwrap();
-    assert_eq!(exists, 1);
+    assert_eq!(training, 1);
+    let federation: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='federation_authorizations'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(federation, 1);
 }

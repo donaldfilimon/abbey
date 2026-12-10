@@ -436,7 +436,7 @@ mod tests {
 
         fn handle_federation(&self, request: FederationRequest) -> FederationResponse {
             let request_id = request.request_id.clone();
-            match super::super::federation::FederationService.handle(request) {
+            match super::super::federation::FederationService::default().handle(request) {
                 Ok(result) => FederationResponse::ok(request_id, result),
                 Err(error) => FederationResponse::error(request_id, error.code, error.message),
             }

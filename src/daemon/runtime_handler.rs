@@ -152,6 +152,7 @@ impl RuntimeHandler {
                 Arc::new(SystemClock),
                 parts.manager,
             );
+            let federation = FederationService::new(Arc::clone(&store));
             Ok(Self {
                 readonly_v1: AppService::default(),
                 runtime_v2: AppService::new(context),
@@ -160,7 +161,7 @@ impl RuntimeHandler {
                 routes,
                 v4_routes,
                 v3,
-                federation: FederationService,
+                federation,
             })
         }
     }

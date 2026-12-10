@@ -32,12 +32,12 @@ pub fn capability_manifest() -> Value {
             {"id":"federation.metadata.read","methods":["Hello","GetStatus"],"effect":"read_only","enabled":true},
             {"id":"federation.capabilities.read","methods":["ListCapabilities","DescribeCapability","PreviewManifest"],"effect":"read_only","enabled":true},
             {"id":"federation.events.read","methods":["WatchEvents"],"effect":"read_only","enabled":true,"live_subscription":false},
-            {"id":"federation.authorization","methods":["Authorize"],"effect":"authority","enabled":false},
-            {"id":"federation.cognition","methods":["Cognize"],"effect":"cognition","enabled":false},
-            {"id":"federation.changes","methods":["ProposeChange","ApproveChange","ExecuteChange","CompensateChange"],"effect":"platform_effect","enabled":false,"best_effort_executors_registered":false},
-            {"id":"federation.episodes","methods":["RetrieveEpisodes","ProposeEpisodeWrite"],"effect":"durable_write","enabled":false},
-            {"id":"federation.manifests.apply","methods":["ApplyManifest"],"effect":"local_effect","enabled":false},
-            {"id":"federation.consent","methods":["OpenConsentEpoch","AttestConsent","CloseConsentEpoch","ResumeConsentEpoch"],"effect":"consent_state","enabled":false}
+            {"id":"federation.authorization","methods":["Authorize"],"effect":"authority","enabled":true},
+            {"id":"federation.cognition","methods":["Cognize"],"effect":"cognition","enabled":true},
+            {"id":"federation.changes","methods":["ProposeChange","ApproveChange","ExecuteChange","CompensateChange"],"effect":"platform_effect","enabled":true,"best_effort_executors_registered":false},
+            {"id":"federation.episodes","methods":["RetrieveEpisodes","ProposeEpisodeWrite"],"effect":"durable_write","enabled":true},
+            {"id":"federation.manifests.apply","methods":["ApplyManifest"],"effect":"local_effect","enabled":true},
+            {"id":"federation.consent","methods":["OpenConsentEpoch","AttestConsent","CloseConsentEpoch","ResumeConsentEpoch"],"effect":"consent_state","enabled":true}
         ]
     })
 }

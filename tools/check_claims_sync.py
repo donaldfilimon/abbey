@@ -207,7 +207,8 @@ def is_stable_snake_id(value: object) -> bool:
 
 def _quoted_ids(source: str, declaration: str) -> tuple[str, ...]:
     match = re.search(
-        rf"export\s+const\s+{re.escape(declaration)}\s*=\s*\[(.*?)\]\s*as\s+const\s*;",
+        rf"export\s+const\s+{re.escape(declaration)}\s*=\s*\[(.*?)\]\s*as\s+const"
+        r"(?:\s+satisfies\s+[^;]+)?;",
         source,
         re.DOTALL,
     )
@@ -232,7 +233,11 @@ def desktop_inventory(
         re.findall(r"\bcommands::(app_[a-z0-9_]+)\b", handler.group(1))
     )
     typescript_commands = _quoted_ids(typescript_client, "COMMANDS")
-    capabilities = _quoted_ids(generated_samples, "DESKTOP_READ_CAPABILITIES")
+    # Protocol-v1/v3 read capabilities plus separately negotiated v4 admin grants
+    # (tasks/automations/actions) that surfaces.ts may require.
+    capabilities = _quoted_ids(generated_samples, "DESKTOP_READ_CAPABILITIES") + _quoted_ids(
+        typescript_surfaces, "V4_ADMIN_CAPABILITIES"
+    )
     surfaces_block = re.search(
         r"export\s+const\s+SURFACES\s*:[^=]+?=\s*\[(.*?)\]\s*as\s+const\s*;",
         typescript_surfaces,

@@ -25,18 +25,18 @@ pub(crate) const MAX_SHELL_CAPTURE_BYTES: usize = 1024 * 1024;
 /// A validated, argv-only execution request. Holding one grants nothing; it
 /// only records that the call passed the contract.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ShellExec {
-    pub(crate) program: PathBuf,
-    pub(crate) args: Vec<OsString>,
-    pub(crate) cwd: PathBuf,
-    pub(crate) env: BTreeMap<OsString, OsString>,
-    pub(crate) timeout: Duration,
-    pub(crate) capture_bytes: usize,
+pub struct ShellExec {
+    pub program: PathBuf,
+    pub args: Vec<OsString>,
+    pub cwd: PathBuf,
+    pub env: BTreeMap<OsString, OsString>,
+    pub timeout: Duration,
+    pub capture_bytes: usize,
 }
 
 /// Why a call was refused. Each variant names one contract rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ShellRefusal {
+pub enum ShellRefusal {
     /// A shell command string, or an object carrying `command`/`shell`.
     ShellString,
     /// A shell interpreter asked to evaluate a command string (`sh -c`).
@@ -90,7 +90,7 @@ const WINDOWS_SHELLS: &[&str] = &[
 const COMMAND_FLAGS: &[&str] = &["-c", "/c", "/C", "-Command", "-EncodedCommand"];
 
 /// Validate one untrusted `shell.exec` call.
-pub(crate) fn validate(call: &serde_json::Value) -> Result<ShellExec, ShellRefusal> {
+pub fn validate(call: &serde_json::Value) -> Result<ShellExec, ShellRefusal> {
     // A shell string is refused specifically, before generic decoding.
     match call {
         serde_json::Value::String(_) => return Err(ShellRefusal::ShellString),
