@@ -1,10 +1,22 @@
 import { useEffect, useState } from "react";
-import type { IpcError, V3Capability, RuntimeStatus } from "./ipc/generated";
+import type {
+  IpcError,
+  V3Capability,
+  V4Capability,
+  RuntimeStatus,
+} from "./ipc/generated";
 import {
   ALL_APP_CAPABILITIES,
   DESKTOP_READ_CAPABILITIES,
 } from "./ipc/generated.samples";
-import { surfaceById, type Surface, type SurfaceId } from "./surfaces";
+import {
+  surfaceById,
+  V4_ADMIN_CAPABILITIES,
+  type Surface,
+  type SurfaceId,
+} from "./surfaces";
+import { ApprovalsView } from "./views/ApprovalsView";
+import { AutomationsView } from "./views/AutomationsView";
 import { ClaimsView } from "./views/ClaimsView";
 import { DoctorView } from "./views/DoctorView";
 import { ErrorCard } from "./views/ErrorCard";
@@ -12,6 +24,7 @@ import { MemoryView } from "./views/MemoryView";
 import { ModelsView } from "./views/ModelsView";
 import { RoutesView } from "./views/RoutesView";
 import { RunsView } from "./views/RunsView";
+import { TasksView } from "./views/TasksView";
 import { ToolsView } from "./views/ToolsView";
 import { UnavailableView } from "./views/UnavailableView";
 import { useBootstrap } from "./hooks/useBootstrap";
@@ -43,22 +56,29 @@ const V3_GATED_CAPABILITIES = new Set<string>(
       !(ALL_APP_CAPABILITIES as readonly string[]).includes(capability),
   ),
 );
+// Separately negotiated v4 schema3 admin caps — not the conversation session.
+const V4_ADMIN_GATED_CAPABILITIES = new Set<string>(V4_ADMIN_CAPABILITIES);
 
 /**
  * Whether the window may show this surface.
  *
  * Exported so the grant rule is testable directly: it is the one place
  * that decides whether a capability the daemon refused still shows a view.
- * A surface whose capability is v3-gated needs the v3 grant; every other
- * surface needs the protocol-v1 status grant; and a surface that requires
- * nothing is never available.
+ * A surface whose capability is v4-admin-gated needs the admin grant; a
+ * v3-gated surface needs the v3 grant; every other surface needs the
+ * protocol-v1 status grant; and a surface that requires nothing is never
+ * available.
  */
 export function available(
   surface: Surface,
   status: RuntimeStatus | null,
   v3Grants: V3Capability[],
+  v4AdminGrants: readonly V4Capability[] = [],
 ): boolean {
   if (surface.requires === null) return false;
+  if (V4_ADMIN_GATED_CAPABILITIES.has(surface.requires)) {
+    return (v4AdminGrants as readonly string[]).includes(surface.requires);
+  }
   if (V3_GATED_CAPABILITIES.has(surface.requires)) {
     return (v3Grants as readonly string[]).includes(surface.requires);
   }
@@ -74,7 +94,7 @@ export function available(
  * The Chat surface is the one exception, and it is a real one: its
  * authority comes from the separate v4 conversation session, not from the
  * protocol-v1 status capability set, so `available()` — which only knows
- * about the v1/v2/v3 grants — can never answer it. The Chat surface is
+ * about the v1/v2/v3/admin grants — can never answer it. The Chat surface is
  * therefore answered by that session's own read authority.
  */
 export function grantedFor(
@@ -83,9 +103,10 @@ export function grantedFor(
   status: RuntimeStatus | null,
   v3Grants: V3Capability[],
   chatCanRead: boolean,
+  v4AdminGrants: readonly V4Capability[] = [],
 ): boolean {
   if (active === "chat") return chatCanRead;
-  return available(surface, status, v3Grants);
+  return available(surface, status, v3Grants, v4AdminGrants);
 }
 
 /**
@@ -196,12 +217,16 @@ export function App() {
     return () => window.removeEventListener("keydown", handler);
   }, [toggleSidebar]);
   const surface = surfaceById(active);
+  const v4AdminGrants = boot?.v4AdminGrants ?? [];
+  const hasReadTasks = v4AdminGrants.includes("read_tasks");
+  const hasDecideActions = v4AdminGrants.includes("decide_actions");
   const granted = grantedFor(
     active,
     surface,
     boot?.status ?? null,
     boot?.v3Grants ?? [],
     history.canRead,
+    v4AdminGrants,
   );
   const connectionLabel = loading
     ? "Connecting"
@@ -371,10 +396,31 @@ export function App() {
                 />
               )}
               {active === "routes" && <RoutesView />}
-              {active === "runs" && <RunsView />}
+              {active === "runs" &&
+                (hasReadTasks ? (
+                  <>
+                    <TasksView
+                      hasReadTasks
+                      canWrite={v4AdminGrants.includes("write_tasks")}
+                    />
+                    <RunsView showTaskDelegationWithheld={false} />
+                  </>
+                ) : (
+                  <RunsView showTaskDelegationWithheld />
+                ))}
+              {active === "automations" && (
+                <AutomationsView
+                  canWrite={v4AdminGrants.includes("write_automations")}
+                />
+              )}
               {active === "memory" && <MemoryView />}
               {active === "models" && <ModelsView />}
-              {active === "tools" && <ToolsView />}
+              {active === "tools" && (
+                <>
+                  <ToolsView />
+                  {hasDecideActions && <ApprovalsView />}
+                </>
+              )}
             </div>
           ) : (
             <EmptyState

@@ -4,6 +4,7 @@ import {
   appConnection,
   appStatus,
   appV3Grants,
+  appV4AdminGrants,
   toIpcError,
 } from "../ipc/client";
 import type {
@@ -12,12 +13,15 @@ import type {
   IpcError,
   RuntimeStatus,
   V3Capability,
+  V4Capability,
 } from "../ipc/generated";
 export interface Bootstrap {
   status: RuntimeStatus;
   connection: ConnectionInfo;
   identity: BundleIdentity | null;
   v3Grants: V3Capability[];
+  /** Separately negotiated v4 schema3 admin grants; empty until the daemon serves them. */
+  v4AdminGrants: V4Capability[];
 }
 export function useBootstrap() {
   const [boot, setBoot] = useState<Bootstrap | null>(null);
@@ -39,14 +43,20 @@ export function useBootstrap() {
     const grants = appV3Grants().catch(() => ({
       capabilities: [] as V3Capability[],
     }));
-    Promise.all([appStatus(), appConnection(), identity, grants])
-      .then(([status, connection, identity, grants]) => {
+    // Admin grants are optional until the Rust command exists / daemon serves
+    // schema3 caps — missing command or empty set keeps admin surfaces withheld.
+    const adminGrants = appV4AdminGrants().catch(() => ({
+      capabilities: [] as V4Capability[],
+    }));
+    Promise.all([appStatus(), appConnection(), identity, grants, adminGrants])
+      .then(([status, connection, identity, grants, admin]) => {
         if (generation.current === current) {
           setBoot({
             status,
             connection,
             identity,
             v3Grants: grants.capabilities,
+            v4AdminGrants: admin.capabilities,
           });
           setLoading(false);
         }

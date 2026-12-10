@@ -71,8 +71,25 @@ export interface Surface {
   withheld?: WithheldCapability;
 }
 
+/** Separately negotiated v4 schema3 admin grants (not the conversation session). */
+export const V4_ADMIN_CAPABILITIES = [
+  "read_tasks",
+  "write_tasks",
+  "read_automations",
+  "write_automations",
+  "read_permissions",
+  "write_permissions",
+  "decide_actions",
+] as const satisfies readonly V4Capability[];
+
 export const SURFACES: readonly Surface[] = [
-  { id: "automations", label: "Automations", blurb: "A home for recurring work.", requires: null, unavailable: { reason: "not_on_contract", detail: "Automation scheduling and execution are not exposed by the current desktop bridge. No automations can be created or managed here yet.", ledgerFilter: "automation" } },
+  {
+    id: "automations",
+    label: "Automations",
+    blurb:
+      "Recurring work over durable automation authority. Availability follows the v4 admin ReadAutomations grant.",
+    requires: "read_automations",
+  },
   {
     id: "doctor",
     label: "Settings",
@@ -94,19 +111,22 @@ export const SURFACES: readonly Surface[] = [
   {
     id: "runs",
     label: "Tasks",
-    blurb: "Inspect daemon run status and lifecycle events. Task delegation is not available here yet.",
+    blurb:
+      "Inspect daemon run status and lifecycle events. Governed tasks appear when the v4 admin ReadTasks grant is present.",
     requires: "read_run",
     // The surface itself is live — it reads a durable run's lifecycle
-    // metadata. What it cannot do is delegate a task, and that refusal is
-    // stated through the shared unavailable mechanism rather than a badge
-    // invented here.
+    // metadata. What it cannot do without ReadTasks is list or cancel a
+    // governed task; that refusal is stated through the shared unavailable
+    // mechanism rather than a badge invented here. `taskDelegationWithheld`
+    // hides this card once ReadTasks is granted.
     withheld: {
       label: "Task delegation",
       reason: "not_on_contract",
       detail:
-        "Task delegation is not on the desktop invoke surface: no command creates, " +
-        "lists, or schedules a task, so there is nothing here to show. This page " +
-        "reads one durable run's lifecycle metadata instead.",
+        "Task delegation is not on the desktop invoke surface until the separately " +
+        "negotiated v4 admin session grants ReadTasks: without that grant there is " +
+        "nothing here to list or cancel. This page reads one durable run's lifecycle " +
+        "metadata instead.",
       ledgerFilter: "task",
     },
   },
@@ -114,12 +134,13 @@ export const SURFACES: readonly Surface[] = [
     id: "tools",
     label: "Tools",
     blurb:
-      "The tool inventory the connected runtime advertises — read-only enumeration, never an invocation.",
+      "The tool inventory the connected runtime advertises — read-only enumeration, never an invocation. Action approvals appear here when DecideActions is granted.",
     // The inventory itself needs the daemon's `list_tools` grant, which the
     // desktop negotiates in its own tool session rather than in the shared
     // v3 read session. `read_status` is the honest floor for *reaching* the
     // surface: the view then reports, in its own words, whether the daemon
-    // negotiated a tool inventory or refused to answer at all.
+    // negotiated a tool inventory or refused to answer at all. ApprovalsView
+    // mounts beside this inventory when the v4 admin DecideActions grant is live.
     requires: "read_status",
   },
   {
@@ -175,4 +196,16 @@ export function surfaceById(id: SurfaceId): Surface {
   const found = SURFACES.find((surface) => surface.id === id);
   if (!found) throw new Error(`unknown surface ${id}`);
   return found;
+}
+
+/**
+ * The catalogue's task-delegation refusal, shown only when `ReadTasks` is
+ * not on the separately negotiated v4 admin grant set. When that grant
+ * appears, `TasksView` owns the list and this withheld card stays hidden.
+ */
+export function taskDelegationWithheld(
+  hasReadTasks: boolean,
+): WithheldCapability | undefined {
+  if (hasReadTasks) return undefined;
+  return surfaceById("runs").withheld;
 }

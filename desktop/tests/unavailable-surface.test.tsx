@@ -28,15 +28,15 @@ function unavailableSurface(id: string) {
 
 test("an unavailable surface says the contract is not exposed, and why", () => {
   const html = renderToStaticMarkup(
-    <UnavailableView surface={unavailableSurface("automations")} />,
+    <UnavailableView surface={unavailableSurface("cluster")} />,
   );
-  expect(html).toContain("Automations");
+  expect(html).toContain("Cluster");
   // The reason, in the view's own words — not a bare "unavailable".
   expect(html).toContain("does not expose this contract yet");
   // And the specific reason it is not on the contract.
-  expect(html).toContain("Automation scheduling and execution are not exposed");
+  expect(html).toContain("local multi-process proof is a CLI command");
   // The ledger filter it points at, so the reader can look it up.
-  expect(html).toContain("automation");
+  expect(html).toContain("mesh");
 });
 
 test("a capability that is not implemented anywhere says exactly that", () => {
@@ -65,7 +65,7 @@ test("an unavailable surface offers no way to start or change work", () => {
 
 test("an unavailable surface distinguishes the desktop's limit from Abbey's", () => {
   const notOnContract = renderToStaticMarkup(
-    <UnavailableView surface={unavailableSurface("automations")} />,
+    <UnavailableView surface={unavailableSurface("cluster")} />,
   );
   // The apostrophe is HTML-escaped in the rendered markup, so the
   // assertion is written against the rendered form.
@@ -82,6 +82,12 @@ test("an unavailable surface distinguishes the desktop's limit from Abbey's", ()
   expect(notImplemented).not.toContain(
     "limitation of the desktop&#x27;s read-only invoke surface",
   );
+});
+
+test("automations is grant-derived over v4 admin, not hardcoded unavailable", () => {
+  const automations = surfaceById("automations");
+  expect(automations.requires).toBe("read_automations");
+  expect(automations.unavailable).toBeUndefined();
 });
 
 test("every surface marked unavailable renders without a bridge and says why", () => {

@@ -77,7 +77,17 @@ export function EventRow({
   );
 }
 
-export function RunsView() {
+interface Props {
+  /**
+   * When false, the task-delegation withheld card is hidden because the
+   * separately negotiated ReadTasks grant opened TasksView instead.
+   */
+  showTaskDelegationWithheld?: boolean;
+}
+
+export function RunsView({
+  showTaskDelegationWithheld = true,
+}: Props = {}) {
   const [draft, setDraft] = useState("");
   const [runId, setRunId] = useState<string | null>(null);
   const [limit, setLimit] = useState<number>(16);
@@ -86,7 +96,10 @@ export function RunsView() {
   const [error, setError] = useState<IpcError | null>(null);
   const [loading, setLoading] = useState(false);
   // The one withheld capability of this surface, declared in the catalogue.
-  const withheld = surfaceById("runs").withheld;
+  // Hidden only when ReadTasks is granted (App passes false).
+  const withheld = showTaskDelegationWithheld
+    ? surfaceById("runs").withheld
+    : undefined;
 
   const canonical = useMemo(() => {
     const trimmed = draft.trim();

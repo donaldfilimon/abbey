@@ -1,12 +1,20 @@
 import { expect, test } from "bun:test";
 import { available } from "../src/App";
-import { SURFACES, surfaceById } from "../src/surfaces";
+import {
+  SURFACES,
+  V4_ADMIN_CAPABILITIES,
+  surfaceById,
+} from "../src/surfaces";
 import { paths } from "../src/components/Icon";
 import {
   ALL_APP_CAPABILITIES,
   DESKTOP_READ_CAPABILITIES,
 } from "../src/ipc/generated.samples";
-import type { RuntimeStatus, V3Capability } from "../src/ipc/generated";
+import type {
+  RuntimeStatus,
+  V3Capability,
+  V4Capability,
+} from "../src/ipc/generated";
 
 /**
  * The surface grant gate.
@@ -36,10 +44,37 @@ const v3Gated = DESKTOP_READ_CAPABILITIES.filter(
 test("a surface with no capability is never available", () => {
   // The training and cluster surfaces require nothing, because there is
   // nothing behind them to require. They have their own unavailable views.
-  for (const id of ["training", "cluster", "automations"]) {
+  for (const id of ["training", "cluster"]) {
     const surface = surfaceById(id);
     expect(surface.requires).toBeNull();
     expect(available(surface, status, [])).toBe(false);
+  }
+});
+
+test("automations needs the v4 admin ReadAutomations grant", () => {
+  const automations = surfaceById("automations");
+  expect(automations.requires).toBe("read_automations");
+  expect(automations.unavailable).toBeUndefined();
+  // Status and v3 grants alone never open it.
+  expect(available(automations, status, ["read_memory"])).toBe(false);
+  expect(available(automations, status, [], [])).toBe(false);
+  expect(available(automations, status, [], ["read_automations"])).toBe(true);
+});
+
+test("training and cluster remain unavailable while no training or worker grant is negotiated", () => {
+  expect(DESKTOP_READ_CAPABILITIES as readonly string[]).not.toContain(
+    "read_training",
+  );
+  expect(DESKTOP_READ_CAPABILITIES as readonly string[]).not.toContain(
+    "read_workers",
+  );
+  expect(V4_ADMIN_CAPABILITIES as readonly string[]).not.toContain(
+    "read_training",
+  );
+  for (const id of ["training", "cluster"]) {
+    expect(available(surfaceById(id), status, [...DESKTOP_READ_CAPABILITIES] as V3Capability[], [...V4_ADMIN_CAPABILITIES])).toBe(
+      false,
+    );
   }
 });
 
@@ -105,6 +140,7 @@ test("every available surface is gated by a capability that is declared", () => 
   const declared = new Set<string>([
     ...ALL_APP_CAPABILITIES,
     ...DESKTOP_READ_CAPABILITIES,
+    ...V4_ADMIN_CAPABILITIES,
   ]);
   for (const surface of SURFACES) {
     if (surface.requires === null) continue;
@@ -118,13 +154,17 @@ test("every available surface is gated by a capability that is declared", () => 
 test("every available surface opens when its own grant is held", () => {
   // The other direction: a surface whose grant is held must open. A
   // surface that could never open would be a broken navigation entry.
+  const adminGated = new Set<string>(V4_ADMIN_CAPABILITIES);
   for (const surface of SURFACES) {
     if (surface.requires === null) continue;
     const grants: V3Capability[] = v3Gated.includes(surface.requires)
       ? ([surface.requires] as V3Capability[])
       : [];
+    const v4Grants: V4Capability[] = adminGated.has(surface.requires)
+      ? ([surface.requires] as V4Capability[])
+      : [];
     expect(
-      available(surface, status, grants),
+      available(surface, status, grants, v4Grants),
       `${surface.id} must open on ${surface.requires}`,
     ).toBe(true);
   }

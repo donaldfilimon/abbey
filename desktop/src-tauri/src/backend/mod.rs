@@ -30,6 +30,11 @@ use crate::ipc::{BearerSource, ConnectionInfo, ConnectionSource, IpcError, IpcEr
 
 mod conversations;
 pub use conversations::*;
+mod admin;
+pub use admin::{
+    admin_grants, cancel_task, decide_action, list_automations, list_tasks, read_action, read_task,
+    retry_task, run_automation_now, set_automation_enabled, task_events, upsert_automation,
+};
 mod models;
 mod v3;
 pub use models::{

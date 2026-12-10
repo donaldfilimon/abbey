@@ -420,33 +420,49 @@ bun run tauri build --config src-tauri/tauri.personal.conf.json
   granted capabilities, connection route, bundle identity (`ReadStatus`).
 - **Capabilities** — the canonical ledger with the core-validated filter (`ReadClaims`).
 - **Routes** — a bounded sanitized route-audit tail with opaque workspace digests (`ReadRoutes`).
-- **Runs & trace** — one durable run snapshot and a fixed-watermark lifecycle
-  page (`ReadRun` / `ReadRunEvents`). In-process `CapabilitySet::standard()`
-  does not grant those; a protocol-v2 daemon does. Submit and cancel stay off
-  the invoke surface. Task _delegation_ is not on this invoke surface either:
-  the page says so through the same mechanism the unavailable pages use — the
-  contract-level reason, plus the live ledger rows for it — so the refusal has
-  one voice everywhere in this client.
+- **Runs & trace / Tasks** — one durable run snapshot and a fixed-watermark
+  lifecycle page (`ReadRun` / `ReadRunEvents`). When the separately negotiated
+  v4 admin session grants `ReadTasks`, the same navigation entry also lists
+  governed tasks (`v4_list_tasks`); cancel requires confirmation, is sent once,
+  and keeps the task id for status-only recovery on an ambiguous response.
+  Without `ReadTasks`, task delegation stays withheld in the shared unavailable
+  voice (contract-level reason plus live ledger rows). Create remains off this
+  surface until that product decision lands. This does not promote a claim.
+- **Automations** — grant-derived over v4 admin `ReadAutomations` /
+  `WriteAutomations`. Shows revision, schedule, timezone, enablement, and the
+  daemon's `next_run_at_ms` only — never local cron math. Run-now requires
+  confirmation and records the returned task id. Empty admin grants keep the
+  surface unavailable until the daemon serves them.
+- **Tools & Approvals** — tool inventory remains read-only enumeration
+  (`list_tools`). When v4 admin `DecideActions` is granted, an Approvals
+  section shows the exact action input digest and policy binding before a
+  decision; decisions bind action id + fresh decision id + kind, and a
+  conflicting second decision shows the daemon refusal.
 - **Memory** — sanitized `memory-v1-summary` search and metadata (`ReadMemory`
   v3 grant). No payload, provenance, path, or raw record id. Obsolete is not
   registered. In-process never opens the store.
 
 - **Models** — bounded fixed-watermark inventory plus exact signed-model details when startup authority exists. Details expose revision, architecture, configured device, license digest/acceptance, and actual loaded state. Download/load/unload require their distinct grants and concrete confirmation; license terms are never accepted by the desktop. Each operation is sent once and tracked by immutable ID in window-session memory. Ambiguous responses retain their ID for status-only recovery. Inventory-only authorities remain readable without lifecycle controls. Loaded status does not demonstrate inference.
 
-**Unavailable execution surfaces** — governed tasks, Tools & approvals, Automations, Training, Cluster, browser/files/computer control.
-These views render no fabricated operational data. Each states the contract-level
-reason and then shows the _live_ ledger rows for a filter, so the UI never
-asserts a status it invented. A surface that is available for one thing but
-withholds another (the Runs surface, which reads a run's lifecycle but cannot
-delegate a task) states that withheld part in the same vocabulary and through
-the same rendering, so the client never has two voices for "unavailable".
+**Unavailable execution surfaces** — Training, Cluster, browser/files/computer control.
+Tasks / Automations / Approvals are grant-derived over the v4 admin session and
+stay withheld while that session returns an empty grant set (production today).
+Training and Cluster remain hardcoded unavailable
+(`capability_not_implemented` / `not_on_contract`) until training or worker
+grants are negotiated. These views render no fabricated operational data. Each
+states the contract-level reason and then shows the _live_ ledger rows for a
+filter, so the UI never asserts a status it invented. A surface that is
+available for one thing but withholds another (run lifecycle without
+`ReadTasks`) states that withheld part in the same vocabulary and through the
+same rendering, so the client never has two voices for "unavailable".
 
 The distinction matters and is preserved: the local mesh proof and the role
 bindings are **Current** in Abbey — they are simply not on this desktop
 invoke surface. Memory summaries are Current on the daemon and now on this
 read path. Only Training is marked `capability_not_implemented`.
 Calling the Current ones "Proposed" would be a fabricated claim in the
-opposite direction.
+opposite direction. This desktop slice does not claim Current for
+tasks/automations/approvals.
 
 View availability is computed from the `CapabilitySet` returned by
 `app_status`, not from a hardcoded boolean. Additional protocol-v2
@@ -486,8 +502,12 @@ Phase 7 in `tasks/todo.md` asks for more than this slice delivers:
   That incompatible transitive upgrade is not available through the current
   Tauri release, so the proposed desktop must not be described as
   vulnerability-free or release-ready.
-- **Governed tasks, Tools, Automations, Training, and Cluster execution remain unavailable.** Chat submits bounded turns only through the daemon's configured provider route. Settings/Doctor, Claims, Routes, Runs & trace, Memory, and Models consume real bridge contracts. Cancel, tool invocation, and obsolete are not
-  on the invoke surface.
+- **Training and Cluster execution remain unavailable.** Tasks, Automations, and
+  Approvals are wired as grant-derived v4 admin surfaces but stay withheld while
+  production admin grants are empty. Chat submits bounded turns only through the
+  daemon's configured provider route. Settings/Doctor, Claims, Routes, Runs &
+  trace, Memory, and Models consume real bridge contracts. Tool invocation and
+  obsolete are not on the invoke surface.
 - **No per-edition capability manifest split.** Both editions ship the same
   `capabilities/default.json`; `CapabilitySet` is identical in both editions
   today, so there is nothing to differentiate yet.
