@@ -544,7 +544,8 @@ fn spawn_daemon(state: &Path, workspace: &Path, socket: &Path, config: &Path) ->
         .env_remove(edition::ACTIVE.scoped_env("ABI_BIN"))
         .env_remove(edition::ACTIVE.scoped_env("MODEL_MANIFEST_DIR"))
         .env_remove(edition::ACTIVE.scoped_env("MODEL_RUNTIME_CONFIG"))
-        .env_remove("ABI_MODELS_DIR")
+        .env_remove(edition::ACTIVE.scoped_env("MODELS_DIR"))
+        .env_remove(edition::SHARED_ABI_MODELS_DIR_VAR)
         .env(edition::ACTIVE.state_dir_env(), state)
         .env(
             edition::ACTIVE.config_path_env(),

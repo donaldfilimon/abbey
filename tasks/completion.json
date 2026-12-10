@@ -437,20 +437,24 @@
             ".github/workflows/rust.yml",
             "tools/ci/qualify-windows.ps1",
             "tools/ci/windows-workspace.ps1",
-            "docs/verification/2026-10-23-windows-arm-ci.md"
+            "docs/verification/2026-10-23-windows-arm-ci.md",
+            "docs/verification/2026-10-27-windows-foundation-review.md",
+            "docs/verification/2026-12-10-windows-foundation-unreachable.md"
           ]
         },
         "automated": {
           "status": "required",
           "refs": [
             "tools/tests/test_windows_ci_qualification.py",
-            "docs/verification/2026-10-23-windows-arm-ci.md"
+            "docs/verification/2026-10-23-windows-arm-ci.md",
+            "docs/verification/2026-12-10-windows-foundation-unreachable.md"
           ]
         },
         "native_ci": {
           "status": "blocked",
           "refs": [
-            "docs/verification/2026-10-22-completion-baseline.md"
+            "docs/verification/2026-10-22-completion-baseline.md",
+            "docs/verification/2026-12-10-windows-foundation-unreachable.md"
           ]
         }
       },
@@ -1304,14 +1308,29 @@
       "id": "model-store-isolation",
       "milestone": "platforms",
       "owner": "Abbey and ABI model-store maintainers",
-      "status": "open",
+      "status": "complete",
       "acceptance": [
         "Edition-qualified model storage selection refuses shared/cross-edition overrides and passes real artifact-store isolation fixtures"
       ],
-      "todos": [
-        "**The model artifact storage root is not edition-scoped** (#80 \"Keep the"
-      ],
-      "evidence": {},
+      "todos": [],
+      "evidence": {
+        "source": {
+          "status": "passed",
+          "refs": [
+            "src/edition.rs",
+            "src/daemon/runtime_v3/model_inventory.rs",
+            "docs/verification/2026-12-10-model-store-isolation-branch-a.md"
+          ]
+        },
+        "automated": {
+          "status": "passed",
+          "refs": [
+            "tests/edition_isolation.rs",
+            "src/daemon/runtime_v3/model_inventory.rs",
+            "docs/verification/2026-12-10-model-store-isolation-branch-a.md"
+          ]
+        }
+      },
       "required_evidence": [
         "source",
         "automated"
@@ -1360,14 +1379,68 @@
       "id": "three-platform-artifact-ci",
       "milestone": "qualification",
       "owner": "Runner administrators and release owners",
-      "status": "open",
+      "status": "in_progress",
       "acceptance": [
         "Run nonzero trusted jobs on macOS ARM64, Ubuntu ARM64 and Windows 11 ARM with exact immutable Abbey/ABI/WDBX inputs and minimal permissions",
         "Require root/desktop gates, release package builds, installed journeys, security scans and artifact signature/provenance verification per host and edition",
         "Verify failure propagation, cancellation, stale-ref rejection, exact run/ref/artifact correlation and cleanup; zero-job or skipped workflows never satisfy proof"
       ],
       "todos": [],
-      "evidence": {},
+      "evidence": {
+        "source": {
+          "status": "passed",
+          "refs": [
+            "tools/ci/require_executed_run.py",
+            ".github/workflows/desktop-release.yml",
+            "tools/tests/test_require_executed_run.py",
+            "tools/tests/test_workflow_guards.py"
+          ]
+        },
+        "automated": {
+          "status": "passed",
+          "refs": [
+            "tools/tests/test_require_executed_run.py",
+            "tools/tests/test_workflow_guards.py"
+          ]
+        },
+        "macos_arm64": {
+          "status": "blocked",
+          "refs": [
+            "docs/verification/2026-10-22-completion-baseline.md"
+          ]
+        },
+        "ubuntu_arm64": {
+          "status": "blocked",
+          "refs": [
+            "docs/verification/2026-10-22-completion-baseline.md"
+          ]
+        },
+        "windows11_arm": {
+          "status": "blocked",
+          "refs": [
+            "docs/verification/2026-10-22-completion-baseline.md"
+          ]
+        },
+        "native_ci": {
+          "status": "blocked",
+          "refs": [
+            "docs/verification/2026-10-22-completion-baseline.md"
+          ]
+        },
+        "signing": {
+          "status": "blocked",
+          "refs": [
+            "docs/verification/2026-10-22-completion-baseline.md"
+          ]
+        },
+        "artifact_provenance": {
+          "status": "required",
+          "refs": [
+            ".github/workflows/desktop-release.yml",
+            "tools/tests/test_workflow_guards.py"
+          ]
+        }
+      },
       "required_evidence": [
         "source",
         "automated",
@@ -1410,30 +1483,35 @@
       "todos": [],
       "evidence": {
         "source": {
-          "status": "required",
+          "status": "passed",
           "refs": [
             "tools/linux_user_service.py",
             "docs/linux-user-service.md",
-            "docs/verification/2026-10-23-linux-user-service.md"
+            "docs/verification/2026-10-23-linux-user-service.md",
+            "docs/verification/2026-12-10-linux-service-gaps.md"
           ]
         },
         "automated": {
-          "status": "required",
+          "status": "passed",
           "refs": [
             "tools/tests/test_linux_user_service.py",
-            "docs/verification/2026-10-23-linux-user-service.md"
+            "src/daemon/installed_service/tests.rs",
+            "docs/verification/2026-10-23-linux-user-service.md",
+            "docs/verification/2026-12-10-linux-service-gaps.md"
           ]
         },
         "ubuntu_arm64": {
           "status": "blocked",
           "refs": [
-            "docs/verification/2026-10-22-completion-baseline.md"
+            "docs/verification/2026-10-22-completion-baseline.md",
+            "docs/verification/2026-12-10-linux-service-gaps.md"
           ]
         },
         "native_ci": {
           "status": "blocked",
           "refs": [
-            "docs/verification/2026-10-22-completion-baseline.md"
+            "docs/verification/2026-10-22-completion-baseline.md",
+            "docs/verification/2026-12-10-linux-service-gaps.md"
           ]
         }
       },
@@ -1504,6 +1582,14 @@
           "status": "passed",
           "refs": [
             "docs/verification/2026-10-22-completion-recovery/frozen-2-secret-triage.json"
+          ]
+        },
+        "strict_audit_decision": {
+          "status": "required",
+          "refs": [
+            "docs/verification/2026-12-10-strict-audit-decision.md",
+            "docs/verification/2026-12-10-compatible-security-pins-reconciliation.md",
+            "docs/verification/2026-12-10-platforms-class-a/dep-scan.log"
           ]
         }
       },

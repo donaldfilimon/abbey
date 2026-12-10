@@ -144,6 +144,7 @@ fn scoped_variable_namespaces_are_disjoint_and_cover_state_files() {
         "TRAINING_RUNTIME_CONFIG",
         "WORKER_RUNTIME_CONFIG",
         "EMBEDDING_API_KEY",
+        "MODELS_DIR",
     ] {
         assert!(
             safe.contains(&Edition::Safe.scoped_env(suffix)),
@@ -153,6 +154,118 @@ fn scoped_variable_namespaces_are_disjoint_and_cover_state_files() {
     // Safe-edition names are the historical ones.
     assert!(safe.contains(&"ABBEY_CHAT_FILE".to_string()));
     assert!(safe.contains(&"ABBEY_STATE_DIR".to_string()));
+    assert!(safe.contains(&"ABBEY_MODELS_DIR".to_string()));
+}
+
+/// Default model artifact roots are under each edition's state root.
+#[test]
+#[allow(unsafe_code)]
+fn model_storage_root_is_edition_scoped_by_default() {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().unwrap();
+    let restore = clear_model_store_env();
+    let safe_state = Edition::Safe
+        .default_state_root()
+        .expect("safe state root resolves");
+    let personal_state = Edition::Personal
+        .default_state_root()
+        .expect("personal state root resolves");
+    assert_eq!(
+        Edition::Safe.model_storage_root().expect("safe models"),
+        safe_state.join("models")
+    );
+    assert_eq!(
+        Edition::Personal
+            .model_storage_root()
+            .expect("personal models"),
+        personal_state.join("models")
+    );
+    assert_ne!(
+        Edition::Safe.model_storage_root().unwrap(),
+        Edition::Personal.model_storage_root().unwrap()
+    );
+    restore_model_store_env(restore);
+}
+
+/// Snapshot + clear process-global model-store env for hermetic isolation tests.
+#[allow(unsafe_code)]
+fn clear_model_store_env() -> Vec<(String, Option<std::ffi::OsString>)> {
+    let keys = [
+        Edition::Safe.state_dir_env().to_owned(),
+        Edition::Personal.state_dir_env().to_owned(),
+        Edition::Safe.scoped_env("MODELS_DIR"),
+        Edition::Personal.scoped_env("MODELS_DIR"),
+        edition::SHARED_ABI_MODELS_DIR_VAR.to_owned(),
+    ];
+    let mut previous = Vec::with_capacity(keys.len());
+    for key in keys {
+        previous.push((key.clone(), std::env::var_os(&key)));
+        // SAFETY: callers hold the isolation mutex for the whole mutate window.
+        unsafe { std::env::remove_var(&key) };
+    }
+    previous
+}
+
+#[allow(unsafe_code)]
+fn restore_model_store_env(previous: Vec<(String, Option<std::ffi::OsString>)>) {
+    for (key, value) in previous {
+        // SAFETY: callers hold the isolation mutex for the whole mutate window.
+        unsafe {
+            match value {
+                Some(v) => std::env::set_var(&key, v),
+                None => std::env::remove_var(&key),
+            }
+        }
+    }
+}
+
+/// The exhaustive scoped-name list includes the models directory variable.
+#[test]
+fn scoped_env_names_include_the_models_dir() {
+    assert!(
+        Edition::Safe
+            .scoped_env_names()
+            .contains(&"ABBEY_MODELS_DIR".to_string())
+    );
+    assert!(
+        Edition::Personal
+            .scoped_env_names()
+            .contains(&"ABBEY_PERSONAL_MODELS_DIR".to_string())
+    );
+}
+
+/// A shared ABI_MODELS_DIR that points elsewhere is refused (no silent adoption).
+#[test]
+#[allow(unsafe_code)]
+fn a_shared_abi_models_dir_override_is_refused_by_the_personal_edition() {
+    // Process-global env; serialize against other env-mutating tests in this binary.
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().unwrap();
+    let restore = clear_model_store_env();
+    let shared = std::env::temp_dir().join(format!(
+        "abbey-shared-models-{}-{}",
+        std::process::id(),
+        uuid::Uuid::new_v4().simple()
+    ));
+    // SAFETY: exclusive lock held for the duration of this test.
+    unsafe {
+        std::env::set_var(edition::SHARED_ABI_MODELS_DIR_VAR, &shared);
+    }
+    let err = Edition::Personal
+        .model_storage_root()
+        .expect_err("shared ABI_MODELS_DIR must be refused");
+    match err {
+        edition::ModelStorageError::SharedOverrideRefused {
+            shared: refused,
+            edition_root,
+        } => {
+            assert_eq!(refused, shared);
+            assert_ne!(edition_root, shared);
+            assert!(edition_root.ends_with("models"));
+        }
+        other => panic!("unexpected error: {other:?}"),
+    }
+    restore_model_store_env(restore);
 }
 
 /// Default state roots diverge even before any override is applied.
