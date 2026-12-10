@@ -4,9 +4,16 @@
 //!
 //! Streamable HTTP (`2025-06-18`) lets a client `GET` the MCP endpoint with
 //! `Accept: text/event-stream` and resume with `Last-Event-ID`. This module is
-//! the per-session ring of events that makes that resume possible without an
-//! unbounded queue: past [`MAX_SSE_BUFFER_EVENTS`] every attached consumer is
-//! marked disconnected rather than growing memory.
+//! the per-session ring of **server-originated** SSE events that makes that
+//! resume possible without an unbounded queue: past
+//! [`MAX_SSE_BUFFER_EVENTS`] every attached consumer is marked disconnected
+//! rather than growing memory.
+//!
+//! Ordinary POST JSON-RPC responses are **not** buffered here. Per the pinned
+//! transport, GET listens for server messages / stream resume — it is not a
+//! broadcast of every POST response. Resume cursors apply only to events that
+//! were pushed onto this stream (originating SSE traffic), never to completed
+//! JSON responses delivered once on POST.
 //!
 //! ## What this is not
 //!
@@ -18,9 +25,9 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::mcp_host::limits::{MAX_SSE_BUFFER_EVENTS, MAX_SSE_EVENT_BYTES};
 #[cfg(test)]
 use crate::mcp_host::limits::SSE_IDLE_TIMEOUT;
+use crate::mcp_host::limits::{MAX_SSE_BUFFER_EVENTS, MAX_SSE_EVENT_BYTES};
 
 /// One buffered SSE event.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,17 +37,46 @@ pub struct SseEvent {
 }
 
 /// Push outcome for the session stream.
+///
+/// Retained for server-originated SSE producers (and unit-tested). Ordinary
+/// POST JSON responses must not call [`SessionStream::push`].
+#[allow(dead_code)] // producer API; no shipped server-push path yet
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PushOutcome {
     /// Event retained.
     Ok,
     /// Payload exceeded [`MAX_SSE_EVENT_BYTES`].
     TooLarge,
-    /// Buffer was at capacity; slow consumers were disconnected.
+    /// Buffer was at capacity; slow consumers were disconnected and the new
+    /// event was retained as the sole post-clear entry.
     SlowConsumerDisconnected,
 }
 
-/// Bounded SSE buffer shared by producers (POST) and one-or-more GET consumers.
+/// Result of replaying after a client `Last-Event-ID`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReplayResult {
+    /// Events strictly after the cursor (may be empty when caught up).
+    Events(Vec<SseEvent>),
+    /// The cursor was issued earlier but is no longer retained (overflow), or
+    /// was never a valid id for this stream.
+    Disconnected,
+}
+
+/// Where a GET listener should start reading.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ListenCursor {
+    /// Fresh GET without `Last-Event-ID`: deliver only events assigned at or
+    /// after this id (the stream's `next_id` at attach time). Does not replay
+    /// retained history.
+    FromId(u64),
+    /// Resume after this retained event id.
+    AfterEvent(String),
+}
+
+/// Bounded SSE buffer for server-originated messages on one session.
+///
+/// Producers are explicit [`SessionStream::push`] calls (server messages), not
+/// the ordinary POST JSON response path.
 #[derive(Clone)]
 pub struct SessionStream {
     inner: Arc<Inner>,
@@ -80,18 +116,28 @@ impl SessionStream {
         }
     }
 
-    /// Append `data` as the next event. Disconnects slow consumers at capacity.
+    /// Id that will be assigned to the next successful [`Self::push`].
+    #[must_use]
+    pub fn next_event_id(&self) -> u64 {
+        self.lock().next_id
+    }
+
+    /// Append `data` as the next event. Disconnects slow consumers at capacity,
+    /// then retains the new event as the first post-clear entry.
+    ///
+    /// Not called from the POST JSON path — only for server-originated SSE.
+    #[allow(dead_code)] // producer API; no shipped server-push path yet
     pub fn push(&self, data: impl Into<String>) -> PushOutcome {
         let data = data.into();
         if data.len() > MAX_SSE_EVENT_BYTES {
             return PushOutcome::TooLarge;
         }
         let mut state = self.lock();
+        let mut outcome = PushOutcome::Ok;
         if state.events.len() >= state.max_events {
             state.disconnect_generation = state.disconnect_generation.saturating_add(1);
             state.events.clear();
-            self.inner.ready.notify_all();
-            return PushOutcome::SlowConsumerDisconnected;
+            outcome = PushOutcome::SlowConsumerDisconnected;
         }
         let id = state.next_id;
         state.next_id = state.next_id.saturating_add(1);
@@ -100,7 +146,7 @@ impl SessionStream {
             data,
         });
         self.inner.ready.notify_all();
-        PushOutcome::Ok
+        outcome
     }
 
     /// Snapshot of the current disconnect generation for a new GET consumer.
@@ -109,37 +155,56 @@ impl SessionStream {
         self.lock().disconnect_generation
     }
 
-    /// Events strictly after `last_event_id` (None = from the oldest retained).
-    #[must_use]
-    pub fn replay_after(&self, last_event_id: Option<&str>) -> Vec<SseEvent> {
-        let state = self.lock();
-        let Some(last) = last_event_id else {
-            return state.events.iter().cloned().collect();
-        };
-        state
-            .events
-            .iter()
-            .skip_while(|event| event.id != last)
-            .skip(1)
-            .cloned()
-            .collect()
+    /// Build the listen cursor for a GET. `None` starts at the live watermark
+    /// (no history replay). `Some(id)` resumes after that id when retained.
+    pub fn listen_cursor(&self, last_event_id: Option<&str>) -> Result<ListenCursor, ()> {
+        match last_event_id {
+            None => Ok(ListenCursor::FromId(self.next_event_id())),
+            Some(id) => match self.replay_after(Some(id)) {
+                ReplayResult::Disconnected => Err(()),
+                ReplayResult::Events(_) => Ok(ListenCursor::AfterEvent(id.to_owned())),
+            },
+        }
     }
 
-    /// Wait until a new event appears, the generation bumps, or `idle` elapses.
-    pub fn wait_after(
-        &self,
-        last_event_id: Option<&str>,
-        generation: u64,
-        idle: Duration,
-    ) -> WaitResult {
+    /// Events strictly after `last_event_id`.
+    ///
+    /// - `None` → empty (fresh GET must not replay retained history).
+    /// - `Some(id)` → events after `id`, or [`ReplayResult::Disconnected`] when
+    ///   `id` is missing from the retained buffer (including after overflow).
+    #[must_use]
+    pub fn replay_after(&self, last_event_id: Option<&str>) -> ReplayResult {
+        let state = self.lock();
+        let Some(last) = last_event_id else {
+            return ReplayResult::Events(Vec::new());
+        };
+        match cursor_position(&state.events, last, state.next_id) {
+            CursorPosition::Retained { index } => ReplayResult::Events(
+                state
+                    .events
+                    .iter()
+                    .skip(index.saturating_add(1))
+                    .cloned()
+                    .collect(),
+            ),
+            CursorPosition::Missing | CursorPosition::Unknown => ReplayResult::Disconnected,
+        }
+    }
+
+    /// Wait until a new event appears past `cursor`, the generation bumps, or
+    /// `idle` elapses. A vanished resume cursor yields [`WaitResult::Disconnected`]
+    /// instead of idling forever.
+    pub fn wait_after(&self, cursor: &ListenCursor, generation: u64, idle: Duration) -> WaitResult {
         let deadline = Instant::now() + idle;
         let mut state = self.lock();
         loop {
             if state.disconnect_generation != generation {
                 return WaitResult::Disconnected;
             }
-            if let Some(event) = next_after(&state.events, last_event_id) {
-                return WaitResult::Event(event);
+            match next_after(&state.events, cursor, state.next_id) {
+                NextAfter::Event(event) => return WaitResult::Event(event),
+                NextAfter::CursorGone => return WaitResult::Disconnected,
+                NextAfter::Waiting => {}
             }
             let now = Instant::now();
             if now >= deadline {
@@ -185,15 +250,58 @@ pub enum WaitResult {
     IdleTimeout,
 }
 
-fn next_after(events: &VecDeque<SseEvent>, last_event_id: Option<&str>) -> Option<SseEvent> {
-    match last_event_id {
-        None => events.front().cloned(),
-        Some(last) => events
-            .iter()
-            .skip_while(|event| event.id != last)
-            .nth(1)
-            .cloned(),
+enum CursorPosition {
+    Retained {
+        index: usize,
+    },
+    /// Id was assigned earlier (`id < next_id`) but is no longer buffered.
+    Missing,
+    /// Id was never assigned on this stream.
+    Unknown,
+}
+
+fn cursor_position(events: &VecDeque<SseEvent>, last: &str, next_id: u64) -> CursorPosition {
+    if let Some(index) = events.iter().position(|event| event.id == last) {
+        return CursorPosition::Retained { index };
     }
+    match last.parse::<u64>() {
+        Ok(id) if id > 0 && id < next_id => CursorPosition::Missing,
+        _ => CursorPosition::Unknown,
+    }
+}
+
+enum NextAfter {
+    Event(SseEvent),
+    Waiting,
+    CursorGone,
+}
+
+fn next_after(events: &VecDeque<SseEvent>, cursor: &ListenCursor, next_id: u64) -> NextAfter {
+    match cursor {
+        ListenCursor::FromId(min_id) => {
+            match events
+                .iter()
+                .find(|event| event.id.parse::<u64>().ok().is_some_and(|id| id >= *min_id))
+                .cloned()
+            {
+                Some(event) => NextAfter::Event(event),
+                None => NextAfter::Waiting,
+            }
+        }
+        ListenCursor::AfterEvent(last) => match cursor_position(events, last, next_id) {
+            CursorPosition::Retained { index } => match events.get(index.saturating_add(1)) {
+                Some(event) => NextAfter::Event(event.clone()),
+                None => NextAfter::Waiting,
+            },
+            CursorPosition::Missing | CursorPosition::Unknown => NextAfter::CursorGone,
+        },
+    }
+}
+
+/// Advance a listen cursor after successfully delivering `event`.
+#[must_use]
+pub fn advance_cursor(event: &SseEvent) -> ListenCursor {
+    ListenCursor::AfterEvent(event.id.clone())
 }
 
 /// Render one SSE event block (including trailing blank line).
@@ -236,7 +344,9 @@ mod tests {
         assert_eq!(stream.push("one"), PushOutcome::Ok);
         assert_eq!(stream.push("two"), PushOutcome::Ok);
         assert_eq!(stream.push("three"), PushOutcome::Ok);
-        let replayed = stream.replay_after(Some("1"));
+        let ReplayResult::Events(replayed) = stream.replay_after(Some("1")) else {
+            panic!("retained cursor must replay");
+        };
         assert_eq!(
             replayed
                 .iter()
@@ -247,6 +357,39 @@ mod tests {
     }
 
     #[test]
+    fn fresh_get_does_not_replay_retained_history() {
+        let stream = SessionStream::with_capacity(8);
+        assert_eq!(stream.push("one"), PushOutcome::Ok);
+        assert_eq!(stream.push("two"), PushOutcome::Ok);
+        assert_eq!(stream.replay_after(None), ReplayResult::Events(Vec::new()));
+        let ListenCursor::FromId(min_id) = stream.listen_cursor(None).expect("fresh") else {
+            panic!("expected watermark cursor");
+        };
+        assert_eq!(min_id, 3);
+    }
+
+    #[test]
+    fn expired_last_event_id_is_disconnected_not_silent() {
+        let stream = SessionStream::with_capacity(2);
+        assert_eq!(stream.push("a"), PushOutcome::Ok);
+        assert_eq!(stream.push("b"), PushOutcome::Ok);
+        assert_eq!(stream.push("c"), PushOutcome::SlowConsumerDisconnected);
+        assert_eq!(stream.replay_after(Some("1")), ReplayResult::Disconnected);
+        assert_eq!(stream.replay_after(Some("2")), ReplayResult::Disconnected);
+        let generation = stream.generation();
+        let cursor = ListenCursor::AfterEvent("1".into());
+        assert_eq!(
+            stream.wait_after(&cursor, generation, Duration::from_millis(20)),
+            WaitResult::Disconnected
+        );
+        // Post-clear event "3" is retained and resumable from a live cursor.
+        let ReplayResult::Events(replayed) = stream.replay_after(Some("3")) else {
+            panic!("live post-clear id must resume");
+        };
+        assert!(replayed.is_empty());
+    }
+
+    #[test]
     fn pushing_past_capacity_disconnects_slow_consumers() {
         let stream = SessionStream::with_capacity(2);
         let generation = stream.generation();
@@ -254,6 +397,18 @@ mod tests {
         assert_eq!(stream.push("b"), PushOutcome::Ok);
         assert_eq!(stream.push("c"), PushOutcome::SlowConsumerDisconnected);
         assert_ne!(stream.generation(), generation);
-        assert_eq!(stream.len(), 0);
+        assert_eq!(stream.len(), 1);
+        assert_eq!(stream.events_data(), ["c"]);
+    }
+
+    impl SessionStream {
+        #[cfg(test)]
+        fn events_data(&self) -> Vec<String> {
+            self.lock()
+                .events
+                .iter()
+                .map(|event| event.data.clone())
+                .collect()
+        }
     }
 }

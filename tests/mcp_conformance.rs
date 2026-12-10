@@ -237,9 +237,7 @@ fn notifications_cancelled_stops_an_in_flight_request() {
         !call_response.contains("\"id\":42") || call_response.contains("\r\n\r\n"),
         "{call_response}"
     );
-    let (_, body) = call_response
-        .split_once("\r\n\r\n")
-        .unwrap_or(("", ""));
+    let (_, body) = call_response.split_once("\r\n\r\n").unwrap_or(("", ""));
     assert!(
         body.trim().is_empty(),
         "cancelled request must have an empty HTTP body: {call_response}"
@@ -247,8 +245,8 @@ fn notifications_cancelled_stops_an_in_flight_request() {
 }
 
 #[test]
-fn get_stream_resumes_from_last_event_id_within_bounds() {
-    let scratch = Scratch::new("resume");
+fn get_does_not_broadcast_post_json_responses() {
+    let scratch = Scratch::new("no-broadcast");
     let server = serve_http(&scratch, false);
     let session = open_session(server.addr);
 
@@ -261,53 +259,6 @@ fn get_stream_resumes_from_last_event_id_within_bounds() {
         assert!(status_line(&response).contains("200"), "{response}");
     }
 
-    let first = exchange_sse(
-        server.addr,
-        &format!(
-            "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\n\
-             Mcp-Session-Id: {session}\r\n\r\n"
-        ),
-    );
-    assert!(status_line(&first).contains("200"), "{first}");
-    assert!(
-        header(&first, "Content-Type").is_some_and(|value| value.starts_with("text/event-stream")),
-        "{first}"
-    );
-    assert!(first.contains("id: 1\n"), "{first}");
-    assert!(first.contains("id: 2\n"), "{first}");
-
-    let resumed = exchange_sse(
-        server.addr,
-        &format!(
-            "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\n\
-             Mcp-Session-Id: {session}\r\nLast-Event-ID: 1\r\n\r\n"
-        ),
-    );
-    assert!(status_line(&resumed).contains("200"), "{resumed}");
-    assert!(
-        !resumed.contains("id: 1\ndata:") && resumed.contains("id: 2\n"),
-        "{resumed}"
-    );
-}
-
-#[test]
-fn a_slow_consumer_is_disconnected_at_the_buffer_ceiling() {
-    let scratch = Scratch::new("ceiling");
-    let server = serve_http(&scratch, false);
-    let session = open_session(server.addr);
-
-    // Fill past MAX_SSE_BUFFER_EVENTS (32). initialize already pushed one event.
-    for id in 2..=40 {
-        let response = post(
-            server.addr,
-            &json!({"jsonrpc":"2.0","id":id,"method":"ping"}).to_string(),
-            &[("Mcp-Session-Id", session.as_str())],
-        );
-        assert!(status_line(&response).contains("200"), "{response}");
-    }
-
-    // After the ceiling trip the buffer is cleared; a fresh GET should not
-    // replay the pre-overflow history.
     let streamed = exchange_sse(
         server.addr,
         &format!(
@@ -316,16 +267,40 @@ fn a_slow_consumer_is_disconnected_at_the_buffer_ceiling() {
         ),
     );
     assert!(status_line(&streamed).contains("200"), "{streamed}");
-    // Either empty replay (cleared) or only post-clear events — never the full
-    // pre-overflow history of 32+ events.
-    let event_count = streamed.matches("\nid: ").count() + usize::from(streamed.contains("id: "));
-    // Count via "id: " markers.
-    let markers = streamed.matches("id: ").count();
     assert!(
-        markers < 32,
-        "slow-consumer disconnect must clear the retained buffer: {markers} events in {streamed}"
+        header(&streamed, "Content-Type")
+            .is_some_and(|value| value.starts_with("text/event-stream")),
+        "{streamed}"
     );
-    let _ = event_count;
+    // Fresh GET must not replay initialize / ping JSON that already returned
+    // on POST — Streamable HTTP forbids broadcasting ordinary POST responses.
+    assert!(
+        !streamed.contains("\"method\"") && !streamed.contains("protocolVersion"),
+        "GET must not replay POST JSON-RPC bodies: {streamed}"
+    );
+    assert!(
+        !streamed.contains("id: 1\n") && !streamed.contains("id: 2\n"),
+        "GET without Last-Event-ID must not replay retained POST traffic: {streamed}"
+    );
+}
+
+#[test]
+fn unknown_last_event_id_is_rejected_instead_of_idling() {
+    let scratch = Scratch::new("stale-cursor");
+    let server = serve_http(&scratch, false);
+    let session = open_session(server.addr);
+
+    let rejected = exchange(
+        server.addr,
+        &format!(
+            "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\n\
+             Mcp-Session-Id: {session}\r\nLast-Event-ID: 99\r\n\r\n"
+        ),
+    );
+    assert!(
+        status_line(&rejected).contains("409"),
+        "vanished/unknown Last-Event-ID must be an explicit failure: {rejected}"
+    );
 }
 
 #[test]
@@ -433,7 +408,10 @@ fn served_mcp_never_lists_shell_exec_in_any_edition() {
         let name = tool["name"].as_str().unwrap().to_ascii_lowercase();
         assert!(!name.contains("shell") && !name.contains("exec"), "{name}");
     }
-    for resource in resources["result"]["resources"].as_array().expect("resources") {
+    for resource in resources["result"]["resources"]
+        .as_array()
+        .expect("resources")
+    {
         let name = resource["name"].as_str().unwrap().to_ascii_lowercase();
         assert!(!name.contains("shell") && !name.contains("exec"), "{name}");
     }
