@@ -19,6 +19,31 @@ use crate::ipc::{
     SystemIntegration,
 };
 
+mod actions;
+mod automations;
+mod tasks;
+pub use actions::{app_v4_decide_action, app_v4_read_action};
+pub use automations::{
+    app_v4_list_automations, app_v4_run_automation_now, app_v4_set_automation_enabled, app_v4_upsert_automation,
+};
+pub use tasks::{
+    app_v4_admin_grants, app_v4_cancel_task, app_v4_list_tasks, app_v4_read_task, app_v4_retry_task, app_v4_task_events,
+};
+
+/// Unix IPC blocks; keep v4 admin exchanges off the UI thread.
+pub(crate) async fn admin_task<T: Send + 'static>(
+    task: impl FnOnce() -> Result<T, IpcError> + Send + 'static,
+) -> Result<T, IpcError> {
+    tauri::async_runtime::spawn_blocking(task)
+        .await
+        .map_err(|_| {
+            IpcError::new(
+                IpcErrorKind::Transport,
+                "admin outcome unknown: request worker interrupted; reconcile through reads",
+            )
+        })?
+}
+
 /// `ReadStatus` — process identity, build stamp, and granted capabilities.
 #[tauri::command]
 pub async fn app_status() -> Result<RuntimeStatus, IpcError> {

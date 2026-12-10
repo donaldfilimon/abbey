@@ -8,6 +8,23 @@ import type {
   V4CapabilitySet, V4ContentPage, V4ContentQuery, V4Conversation, V4ConversationCreate,
   V4ConversationQuery, V4ConversationRename, V4ConversationPatch, V4ConversationPage, V4ResourceQuery, V4Route,
   V4MessagePage, V4MessageQuery, V4SubmitTurn, V4TurnSubmission,
+  V4PageQuery,
+  V4TaskPage,
+  V4Task,
+  V4TaskEventPage,
+  V4TaskEventQuery,
+  V4TaskMutation,
+  V4TaskRetry,
+  V4AutomationPage,
+  V4Automation,
+  V4AutomationUpsert,
+  V4AutomationToggle,
+  V4AutomationRun,
+  V4AutomationOccurrence,
+  V4ActionQuery,
+  V4Action,
+  V4ActionDecision,
+  V4ActionDecisionReceipt,
   BundleIdentity,
   ClaimsQuery,
   ClaimsSnapshot,
@@ -79,6 +96,22 @@ export const COMMANDS = [
   "app_conversation_cancel_turn",
   "app_conversation_lookup_turn",
   "app_conversation_update",
+
+  // Separately negotiated v4 schema3 admin session (tasks/automations/actions).
+  // Order mirrors the `generate_handler!` block Rust will register; keep these
+  // after conversation commands and before the tool inventory.
+  "app_v4_admin_grants",
+  "app_v4_list_tasks",
+  "app_v4_read_task",
+  "app_v4_task_events",
+  "app_v4_cancel_task",
+  "app_v4_retry_task",
+  "app_v4_list_automations",
+  "app_v4_upsert_automation",
+  "app_v4_set_automation_enabled",
+  "app_v4_run_automation_now",
+  "app_v4_read_action",
+  "app_v4_decide_action",
 
   // Read-only tool inventory and this build's own host-OS facts. The order
   // mirrors the `generate_handler!` block in `src-tauri/src/main.rs`, which
@@ -296,4 +329,62 @@ export function appConversationLookupTurn(conversationId: ConversationId, idempo
 /** Existing daemon metadata patch; no execution or arbitrary configuration authority. */
 export function appConversationUpdate(conversationId: ConversationId, patch: V4ConversationPatch): Promise<V4Conversation> {
   return invoke<V4Conversation>("app_conversation_update", { conversationId, patch });
+}
+
+/**
+ * Grants on the separately negotiated v4 schema3 admin session.
+ *
+ * Distinct from `app_conversation_grants`: conversation schema2 never opens
+ * tasks, automations, or action decisions. An empty set means the daemon has
+ * not served admin caps yet — surfaces stay withheld.
+ */
+export function appV4AdminGrants(): Promise<V4CapabilitySet> {
+  return invoke<V4CapabilitySet>("app_v4_admin_grants");
+}
+
+export function v4ListTasks(query: V4PageQuery): Promise<V4TaskPage> {
+  return invoke<V4TaskPage>("app_v4_list_tasks", { query });
+}
+
+export function v4ReadTask(query: V4ResourceQuery): Promise<V4Task> {
+  return invoke<V4Task>("app_v4_read_task", { query });
+}
+
+export function v4TaskEvents(query: V4TaskEventQuery): Promise<V4TaskEventPage> {
+  return invoke<V4TaskEventPage>("app_v4_task_events", { query });
+}
+
+/** Send once; ambiguous outcomes keep the task id for status-only recovery. */
+export function v4CancelTask(mutation: V4TaskMutation): Promise<V4Task> {
+  return invoke<V4Task>("app_v4_cancel_task", { mutation });
+}
+
+export function v4RetryTask(retry: V4TaskRetry): Promise<V4Task> {
+  return invoke<V4Task>("app_v4_retry_task", { retry });
+}
+
+export function v4ListAutomations(query: V4PageQuery): Promise<V4AutomationPage> {
+  return invoke<V4AutomationPage>("app_v4_list_automations", { query });
+}
+
+export function v4UpsertAutomation(upsert: V4AutomationUpsert): Promise<V4Automation> {
+  return invoke<V4Automation>("app_v4_upsert_automation", { upsert });
+}
+
+export function v4SetAutomationEnabled(toggle: V4AutomationToggle): Promise<V4Automation> {
+  return invoke<V4Automation>("app_v4_set_automation_enabled", { toggle });
+}
+
+/** Send once; the returned occurrence carries the task id the daemon reserved. */
+export function v4RunAutomationNow(run: V4AutomationRun): Promise<V4AutomationOccurrence> {
+  return invoke<V4AutomationOccurrence>("app_v4_run_automation_now", { run });
+}
+
+export function v4ReadAction(query: V4ActionQuery): Promise<V4Action> {
+  return invoke<V4Action>("app_v4_read_action", { query });
+}
+
+/** Bind action id + fresh decision id + kind; conflicting decisions are refused by the daemon. */
+export function v4DecideAction(decision: V4ActionDecision): Promise<V4ActionDecisionReceipt> {
+  return invoke<V4ActionDecisionReceipt>("app_v4_decide_action", { decision });
 }

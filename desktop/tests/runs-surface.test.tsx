@@ -145,10 +145,10 @@ test("the whole view still offers the live run lookup it actually has", () => {
 
 test("the runs view and the unavailable pages share one unavailable mechanism", () => {
   const runs = renderToStaticMarkup(<RunsView />);
-  const automations = renderToStaticMarkup(
-    <UnavailableView surface={surfaceById("automations")} />,
+  const cluster = renderToStaticMarkup(
+    <UnavailableView surface={surfaceById("cluster")} />,
   );
-  for (const html of [runs, automations]) {
+  for (const html of [runs, cluster]) {
     expect(html).toContain("Not available");
     expect(html).toContain("Why this isn’t available yet");
     expect(html).toContain("can’t start or change work");
@@ -156,4 +156,12 @@ test("the runs view and the unavailable pages share one unavailable mechanism", 
   // The bespoke card this page used to carry is gone: its copy was in a
   // voice the rest of the desktop does not use.
   expect(runs).not.toContain("No task records or actions are available here");
+});
+
+test("the withheld card hides when ReadTasks is granted", () => {
+  const withGrant = renderToStaticMarkup(
+    <RunsView showTaskDelegationWithheld={false} />,
+  );
+  expect(withGrant).not.toContain("Task delegation");
+  expect(withGrant).toContain("Runs &amp; trace");
 });
