@@ -164,8 +164,9 @@ fn env_flag(name: &str, default: bool) -> bool {
 }
 
 mod backend;
+mod ollama_probe;
 
-pub(crate) use backend::ollama_lists_model;
+pub(crate) use ollama_probe::ollama_lists_model;
 pub use backend::{AgentBackend, resolve_agent, resolve_agent_for, strip_ansi};
 
 pub use crate::host::{max_prompt_argv_bytes, which_bin};
@@ -311,7 +312,7 @@ impl AgentConfig {
     pub(crate) fn preflight_check(&self, agent: &std::path::Path) -> Result<()> {
         if self.backend == AgentBackend::Ollama {
             let model = argv::ollama_normalize_model(&self.model);
-            if !backend::ollama_lists_model(agent, &model) {
+            if !ollama_lists_model(agent, &model) {
                 bail!(
                     "ollama model '{}' is not present in local `ollama list`; \
                      Abbey enforces a strict no-auto-pull policy. Run `ollama pull {}` manually first.",
