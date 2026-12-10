@@ -120,7 +120,46 @@ const SCOPED_ENV_SUFFIXES: &[&str] = &[
     "MODEL_MANIFEST_DIR",
     "MODEL_RUNTIME_CONFIG",
     "EMBEDDING_API_KEY",
+    // Model artifact store (weights/tokenizers). Must never share the ABI-wide
+    // `ABI_MODELS_DIR` between editions — see `Edition::model_storage_root`.
+    "MODELS_DIR",
 ];
+
+/// Shared `ABI_MODELS_DIR` that both editions would otherwise inherit from ABI.
+pub const SHARED_ABI_MODELS_DIR_VAR: &str = "ABI_MODELS_DIR";
+
+/// Why an edition-scoped model storage root could not be resolved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelStorageError {
+    /// Neither the edition state override nor the default state root resolved.
+    MissingStateRoot,
+    /// `ABI_MODELS_DIR` is set to a path that is not this edition's root.
+    SharedOverrideRefused {
+        /// The refused shared override path.
+        shared: PathBuf,
+        /// The edition-scoped root that would have been used.
+        edition_root: PathBuf,
+    },
+}
+
+impl std::fmt::Display for ModelStorageError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MissingStateRoot => write!(f, "edition state root is unresolvable"),
+            Self::SharedOverrideRefused {
+                shared,
+                edition_root,
+            } => write!(
+                f,
+                "{SHARED_ABI_MODELS_DIR_VAR}={} differs from edition model root {}; refusing shared adoption",
+                shared.display(),
+                edition_root.display()
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ModelStorageError {}
 
 impl Edition {
     /// Every edition, for exhaustive isolation checks.
@@ -305,6 +344,41 @@ impl Edition {
     #[must_use]
     pub const fn unrestricted_runtime_implemented(self) -> bool {
         false
+    }
+
+    /// Resolved state root for this edition (override variable, else default).
+    #[must_use]
+    pub fn state_root(self) -> Option<PathBuf> {
+        std::env::var_os(self.state_dir_env())
+            .map(PathBuf::from)
+            .or_else(|| self.default_state_root())
+    }
+
+    /// Edition-scoped model artifact store.
+    ///
+    /// Precedence: `Edition::scoped_env("MODELS_DIR")` when set, otherwise
+    /// `<state root>/models`. When the shared ABI override
+    /// [`SHARED_ABI_MODELS_DIR_VAR`] is set to a different path, resolution
+    /// refuses rather than silently adopting the foreign store.
+    pub fn model_storage_root(self) -> Result<PathBuf, ModelStorageError> {
+        let edition_root = if let Some(path) = std::env::var_os(self.scoped_env("MODELS_DIR")) {
+            PathBuf::from(path)
+        } else {
+            let state = self
+                .state_root()
+                .ok_or(ModelStorageError::MissingStateRoot)?;
+            state.join("models")
+        };
+        if let Some(shared) = std::env::var_os(SHARED_ABI_MODELS_DIR_VAR) {
+            let shared = PathBuf::from(shared);
+            if shared != edition_root {
+                return Err(ModelStorageError::SharedOverrideRefused {
+                    shared,
+                    edition_root,
+                });
+            }
+        }
+        Ok(edition_root)
     }
 }
 

@@ -27,7 +27,14 @@ pub(crate) fn build(
         return Ok(Vec::new());
     };
     let registry = ModelRegistry::from_dir(dir).map_err(|_| ModelInventoryError)?;
-    let storage = StorageRoot::resolve().map_err(|_| ModelInventoryError)?;
+    // Edition-scoped store: never StorageRoot::resolve() (shared ABI_MODELS_DIR
+    // / $HOME/.abi/models). Lifecycle already takes an absolute root from its
+    // startup document; inventory must match that isolation rule.
+    let storage = StorageRoot::at(
+        crate::edition::ACTIVE
+            .model_storage_root()
+            .map_err(|_| ModelInventoryError)?,
+    );
     let mut records = Vec::with_capacity(registry.len());
     for id in registry.ids() {
         let manifest = registry.manifest(id).map_err(|_| ModelInventoryError)?;
@@ -72,8 +79,9 @@ fn artifact_present(storage: &StorageRoot, manifest: &ModelManifest, artifact: &
 
 #[cfg(test)]
 // `std::env::set_var` is unsafe in edition 2024 (it races other threads), and
-// these tests pin the `ABI_MODELS_DIR` storage root under a serializing lock.
-// Test-only: the crate otherwise denies `unsafe_code`.
+// these tests pin the edition-scoped `MODELS_DIR` (and clear shared
+// `ABI_MODELS_DIR`) under a serializing lock. Test-only: the crate otherwise
+// denies `unsafe_code`.
 #[allow(unsafe_code)]
 mod tests {
     use super::*;
@@ -117,10 +125,12 @@ mod tests {
 
     struct Scratch {
         root: PathBuf,
-        previous_storage: Option<std::ffi::OsString>,
+        previous_scoped: Option<std::ffi::OsString>,
+        previous_shared: Option<std::ffi::OsString>,
+        scoped_var: String,
     }
 
-    // `ABI_MODELS_DIR` is process-global; serialize the tests that set it.
+    // Edition model-store env is process-global; serialize the tests that set it.
     static STORAGE_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     impl Scratch {
@@ -132,12 +142,19 @@ mod tests {
             ));
             std::fs::create_dir_all(root.join("manifests")).unwrap();
             std::fs::create_dir_all(root.join("storage")).unwrap();
-            let previous_storage = std::env::var_os("ABI_MODELS_DIR");
+            let scoped_var = crate::edition::ACTIVE.scoped_env("MODELS_DIR");
+            let previous_scoped = std::env::var_os(&scoped_var);
+            let previous_shared = std::env::var_os(crate::edition::SHARED_ABI_MODELS_DIR_VAR);
             // SAFETY: guarded by STORAGE_ENV_LOCK in every caller.
-            unsafe { std::env::set_var("ABI_MODELS_DIR", root.join("storage")) };
+            unsafe {
+                std::env::set_var(&scoped_var, root.join("storage"));
+                std::env::remove_var(crate::edition::SHARED_ABI_MODELS_DIR_VAR);
+            }
             Self {
                 root,
-                previous_storage,
+                previous_scoped,
+                previous_shared,
+                scoped_var,
             }
         }
 
@@ -165,9 +182,15 @@ mod tests {
         fn drop(&mut self) {
             // SAFETY: guarded by STORAGE_ENV_LOCK in every caller.
             unsafe {
-                match self.previous_storage.take() {
-                    Some(previous) => std::env::set_var("ABI_MODELS_DIR", previous),
-                    None => std::env::remove_var("ABI_MODELS_DIR"),
+                match self.previous_scoped.take() {
+                    Some(previous) => std::env::set_var(&self.scoped_var, previous),
+                    None => std::env::remove_var(&self.scoped_var),
+                }
+                match self.previous_shared.take() {
+                    Some(previous) => {
+                        std::env::set_var(crate::edition::SHARED_ABI_MODELS_DIR_VAR, previous)
+                    }
+                    None => std::env::remove_var(crate::edition::SHARED_ABI_MODELS_DIR_VAR),
                 }
             }
             let _ = std::fs::remove_dir_all(&self.root);

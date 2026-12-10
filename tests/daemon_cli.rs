@@ -74,7 +74,8 @@ impl Harness {
             .env_remove(edition::ACTIVE.scoped_env("ABI_BIN"))
             .env_remove(edition::ACTIVE.scoped_env("MODEL_MANIFEST_DIR"))
             .env_remove(edition::ACTIVE.scoped_env("MODEL_RUNTIME_CONFIG"))
-            .env_remove("ABI_MODELS_DIR")
+            .env_remove(edition::ACTIVE.scoped_env("MODELS_DIR"))
+            .env_remove(edition::SHARED_ABI_MODELS_DIR_VAR)
             .env(edition::ACTIVE.state_dir_env(), &root)
             .env(edition::ACTIVE.config_path_env(), root.join("config.toml"))
             .env(edition::ACTIVE.daemon_socket_env(), &socket)
@@ -90,7 +91,10 @@ impl Harness {
                     edition::ACTIVE.scoped_env("MODEL_MANIFEST_DIR"),
                     root.join("manifests"),
                 )
-                .env("ABI_MODELS_DIR", root.join("models-storage"));
+                .env(
+                    edition::ACTIVE.scoped_env("MODELS_DIR"),
+                    root.join("models-storage"),
+                );
         }
         let child = daemon.spawn().expect("start abbeyd");
 
