@@ -266,7 +266,7 @@ export function AutomationsView({
       <h1>Automations</h1>
       <p className="subtitle">
         Durable automations from the separately negotiated v4 admin session via{" "}
-        <code>v4_list_automations</code>. The next occurrence is the daemon&apos;s{" "}
+        <code>app_v4_list_automations</code>. The next occurrence is the daemon&apos;s{" "}
         <code>next_run_at_ms</code> only — this window does not compute schedules.
       </p>
 

@@ -219,8 +219,8 @@ export function ApprovalsView({
     <>
       <h2>Approvals</h2>
       <p className="subtitle">
-        Exact action decisions over <code>v4_read_action</code> /{" "}
-        <code>v4_decide_action</code>. The input digest and policy binding are
+        Exact action decisions over <code>app_v4_read_action</code> /{" "}
+        <code>app_v4_decide_action</code>. The input digest and policy binding are
         shown before any decision; this section never invents an action.
       </p>
 

@@ -280,7 +280,7 @@ export function TasksView({
       <h1>Tasks</h1>
       <p className="subtitle">
         Governed tasks from the separately negotiated v4 admin session via{" "}
-        <code>v4_list_tasks</code>. This page never invents rows: an empty page
+        <code>app_v4_list_tasks</code>. This page never invents rows: an empty page
         is what the daemon returned. Create is not on this surface yet.
       </p>
 

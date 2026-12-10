@@ -101,17 +101,17 @@ export const COMMANDS = [
   // Order mirrors the `generate_handler!` block Rust will register; keep these
   // after conversation commands and before the tool inventory.
   "app_v4_admin_grants",
-  "v4_list_tasks",
-  "v4_read_task",
-  "v4_task_events",
-  "v4_cancel_task",
-  "v4_retry_task",
-  "v4_list_automations",
-  "v4_upsert_automation",
-  "v4_set_automation_enabled",
-  "v4_run_automation_now",
-  "v4_read_action",
-  "v4_decide_action",
+  "app_v4_list_tasks",
+  "app_v4_read_task",
+  "app_v4_task_events",
+  "app_v4_cancel_task",
+  "app_v4_retry_task",
+  "app_v4_list_automations",
+  "app_v4_upsert_automation",
+  "app_v4_set_automation_enabled",
+  "app_v4_run_automation_now",
+  "app_v4_read_action",
+  "app_v4_decide_action",
 
   // Read-only tool inventory and this build's own host-OS facts. The order
   // mirrors the `generate_handler!` block in `src-tauri/src/main.rs`, which
@@ -343,48 +343,48 @@ export function appV4AdminGrants(): Promise<V4CapabilitySet> {
 }
 
 export function v4ListTasks(query: V4PageQuery): Promise<V4TaskPage> {
-  return invoke<V4TaskPage>("v4_list_tasks", { query });
+  return invoke<V4TaskPage>("app_v4_list_tasks", { query });
 }
 
 export function v4ReadTask(query: V4ResourceQuery): Promise<V4Task> {
-  return invoke<V4Task>("v4_read_task", { query });
+  return invoke<V4Task>("app_v4_read_task", { query });
 }
 
 export function v4TaskEvents(query: V4TaskEventQuery): Promise<V4TaskEventPage> {
-  return invoke<V4TaskEventPage>("v4_task_events", { query });
+  return invoke<V4TaskEventPage>("app_v4_task_events", { query });
 }
 
 /** Send once; ambiguous outcomes keep the task id for status-only recovery. */
 export function v4CancelTask(mutation: V4TaskMutation): Promise<V4Task> {
-  return invoke<V4Task>("v4_cancel_task", { mutation });
+  return invoke<V4Task>("app_v4_cancel_task", { mutation });
 }
 
 export function v4RetryTask(retry: V4TaskRetry): Promise<V4Task> {
-  return invoke<V4Task>("v4_retry_task", { retry });
+  return invoke<V4Task>("app_v4_retry_task", { retry });
 }
 
 export function v4ListAutomations(query: V4PageQuery): Promise<V4AutomationPage> {
-  return invoke<V4AutomationPage>("v4_list_automations", { query });
+  return invoke<V4AutomationPage>("app_v4_list_automations", { query });
 }
 
 export function v4UpsertAutomation(upsert: V4AutomationUpsert): Promise<V4Automation> {
-  return invoke<V4Automation>("v4_upsert_automation", { upsert });
+  return invoke<V4Automation>("app_v4_upsert_automation", { upsert });
 }
 
 export function v4SetAutomationEnabled(toggle: V4AutomationToggle): Promise<V4Automation> {
-  return invoke<V4Automation>("v4_set_automation_enabled", { toggle });
+  return invoke<V4Automation>("app_v4_set_automation_enabled", { toggle });
 }
 
 /** Send once; the returned occurrence carries the task id the daemon reserved. */
 export function v4RunAutomationNow(run: V4AutomationRun): Promise<V4AutomationOccurrence> {
-  return invoke<V4AutomationOccurrence>("v4_run_automation_now", { run });
+  return invoke<V4AutomationOccurrence>("app_v4_run_automation_now", { run });
 }
 
 export function v4ReadAction(query: V4ActionQuery): Promise<V4Action> {
-  return invoke<V4Action>("v4_read_action", { query });
+  return invoke<V4Action>("app_v4_read_action", { query });
 }
 
 /** Bind action id + fresh decision id + kind; conflicting decisions are refused by the daemon. */
 export function v4DecideAction(decision: V4ActionDecision): Promise<V4ActionDecisionReceipt> {
-  return invoke<V4ActionDecisionReceipt>("v4_decide_action", { decision });
+  return invoke<V4ActionDecisionReceipt>("app_v4_decide_action", { decision });
 }

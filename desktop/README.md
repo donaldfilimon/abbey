@@ -423,7 +423,7 @@ bun run tauri build --config src-tauri/tauri.personal.conf.json
 - **Runs & trace / Tasks** — one durable run snapshot and a fixed-watermark
   lifecycle page (`ReadRun` / `ReadRunEvents`). When the separately negotiated
   v4 admin session grants `ReadTasks`, the same navigation entry also lists
-  governed tasks (`v4_list_tasks`); cancel requires confirmation, is sent once,
+  governed tasks (`app_v4_list_tasks`); cancel requires confirmation, is sent once,
   and keeps the task id for status-only recovery on an ambiguous response.
   Without `ReadTasks`, task delegation stays withheld in the shared unavailable
   voice (contract-level reason plus live ledger rows). Create remains off this

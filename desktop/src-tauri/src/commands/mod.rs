@@ -22,12 +22,12 @@ use crate::ipc::{
 mod actions;
 mod automations;
 mod tasks;
-pub use actions::{v4_decide_action, v4_read_action};
+pub use actions::{app_v4_decide_action, app_v4_read_action};
 pub use automations::{
-    v4_list_automations, v4_run_automation_now, v4_set_automation_enabled, v4_upsert_automation,
+    app_v4_list_automations, app_v4_run_automation_now, app_v4_set_automation_enabled, app_v4_upsert_automation,
 };
 pub use tasks::{
-    app_v4_admin_grants, v4_cancel_task, v4_list_tasks, v4_read_task, v4_retry_task, v4_task_events,
+    app_v4_admin_grants, app_v4_cancel_task, app_v4_list_tasks, app_v4_read_task, app_v4_retry_task, app_v4_task_events,
 };
 
 /// Unix IPC blocks; keep v4 admin exchanges off the UI thread.

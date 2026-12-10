@@ -8,12 +8,12 @@ use crate::ipc::IpcError;
 use super::admin_task;
 
 #[tauri::command]
-pub async fn v4_read_action(query: V4ActionQuery) -> Result<V4Action, IpcError> {
+pub async fn app_v4_read_action(query: V4ActionQuery) -> Result<V4Action, IpcError> {
     admin_task(move || backend::read_action(query)).await
 }
 
 #[tauri::command]
-pub async fn v4_decide_action(
+pub async fn app_v4_decide_action(
     decision: V4ActionDecision,
 ) -> Result<V4ActionDecisionReceipt, IpcError> {
     admin_task(move || backend::decide_action(decision)).await

@@ -16,27 +16,27 @@ pub async fn app_v4_admin_grants() -> Result<abbey::app_core::V4CapabilitySet, I
 }
 
 #[tauri::command]
-pub async fn v4_list_tasks(query: V4PageQuery) -> Result<V4TaskPage, IpcError> {
+pub async fn app_v4_list_tasks(query: V4PageQuery) -> Result<V4TaskPage, IpcError> {
     admin_task(move || backend::list_tasks(query)).await
 }
 
 #[tauri::command]
-pub async fn v4_read_task(query: V4ResourceQuery) -> Result<V4Task, IpcError> {
+pub async fn app_v4_read_task(query: V4ResourceQuery) -> Result<V4Task, IpcError> {
     admin_task(move || backend::read_task(query)).await
 }
 
 #[tauri::command]
-pub async fn v4_task_events(query: V4TaskEventQuery) -> Result<V4TaskEventPage, IpcError> {
+pub async fn app_v4_task_events(query: V4TaskEventQuery) -> Result<V4TaskEventPage, IpcError> {
     admin_task(move || backend::task_events(query)).await
 }
 
 #[tauri::command]
-pub async fn v4_cancel_task(mutation: V4TaskMutation) -> Result<V4Task, IpcError> {
+pub async fn app_v4_cancel_task(mutation: V4TaskMutation) -> Result<V4Task, IpcError> {
     admin_task(move || backend::cancel_task(mutation)).await
 }
 
 #[tauri::command]
-pub async fn v4_retry_task(retry: V4TaskRetry) -> Result<V4Task, IpcError> {
+pub async fn app_v4_retry_task(retry: V4TaskRetry) -> Result<V4Task, IpcError> {
     admin_task(move || backend::retry_task(retry)).await
 }
 
