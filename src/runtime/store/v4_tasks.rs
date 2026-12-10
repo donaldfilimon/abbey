@@ -9,16 +9,23 @@ use rusqlite::{OptionalExtension, Transaction, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 
 impl RuntimeStore {
-    pub(crate) fn v4_create_task(&self, create: &V4TaskCreate, now_ms: u64) -> Result<V4Task, StoreError> {
+    pub(crate) fn v4_create_task(
+        &self,
+        create: &V4TaskCreate,
+        now_ms: u64,
+    ) -> Result<V4Task, StoreError> {
         create
             .validate()
             .map_err(|_| StoreError::InvalidInput("task create"))?;
         let request_digest = request_digest(create)?;
         let mut conn = self.conn.lock().expect("runtime sqlite lock poisoned");
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if let Some(existing) =
-            replay_operation(&tx, create.operation_id.as_str(), "task_create", &request_digest)?
-        {
+        if let Some(existing) = replay_operation(
+            &tx,
+            create.operation_id.as_str(),
+            "task_create",
+            &request_digest,
+        )? {
             let task = load_task(&tx, &existing)?;
             tx.commit()?;
             return Ok(task);
@@ -86,26 +93,32 @@ impl RuntimeStore {
         let conn = self.conn.lock().expect("runtime sqlite lock poisoned");
         let after = query.after;
         let limit = query.limit as usize;
-        let ceiling = query
-            .through
-            .map(|value| value as i64)
-            .unwrap_or(i64::MAX);
+        // Snapshot watermark is independent of the rows returned on this page so
+        // a partial page (or an empty continuation) keeps the same `through`
+        // correlation that `V4Command::accepts_response` / `matches_event` require.
+        let snapshot: i64 = conn.query_row(
+            "SELECT COALESCE(MAX(sequence), 0) FROM v4_tasks",
+            [],
+            |row| row.get(0),
+        )?;
+        let snapshot = snapshot as u64;
+        let through = query.through.unwrap_or(snapshot);
+        if through > snapshot || after > through {
+            return Err(StoreError::InvalidInput("task page watermark"));
+        }
         let mut stmt = conn.prepare(
             "SELECT task_id FROM v4_tasks
              WHERE sequence > ?1 AND sequence <= ?2
              ORDER BY sequence ASC LIMIT ?3",
         )?;
         let ids: Vec<String> = stmt
-            .query_map(params![after as i64, ceiling, limit as i64], |row| {
+            .query_map(params![after as i64, through as i64, limit as i64], |row| {
                 row.get(0)
             })?
             .collect::<Result<_, _>>()?;
         let mut tasks = Vec::with_capacity(ids.len());
-        let mut through = after;
         for id in ids {
-            let task = load_task(&conn, &id)?;
-            through = through.max(task.sequence);
-            tasks.push(task);
+            tasks.push(load_task(&conn, &id)?);
         }
         let page = V4TaskPage {
             after,
@@ -159,7 +172,10 @@ impl RuntimeStore {
             kind.op_name(),
             &request_digest,
         )? {
-            let task = load_task(&tx, &existing)?;
+            // Later pause/resume/cancel cycles can diverge the live task from the
+            // original receipt. Replay must still satisfy `matches_event` for this
+            // operation without reapplying the mutation.
+            let task = correlatable_mutation_receipt(&tx, &existing, mutation, kind)?;
             tx.commit()?;
             return Ok(task);
         }
@@ -182,16 +198,23 @@ impl RuntimeStore {
         Ok(task)
     }
 
-    pub(crate) fn v4_retry_task(&self, retry: &V4TaskRetry, now_ms: u64) -> Result<V4Task, StoreError> {
+    pub(crate) fn v4_retry_task(
+        &self,
+        retry: &V4TaskRetry,
+        now_ms: u64,
+    ) -> Result<V4Task, StoreError> {
         retry
             .validate()
             .map_err(|_| StoreError::InvalidInput("task retry"))?;
         let request_digest = retry_digest(retry)?;
         let mut conn = self.conn.lock().expect("runtime sqlite lock poisoned");
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if let Some(existing) =
-            replay_operation(&tx, retry.operation_id.as_str(), "task_retry", &request_digest)?
-        {
+        if let Some(existing) = replay_operation(
+            &tx,
+            retry.operation_id.as_str(),
+            "task_retry",
+            &request_digest,
+        )? {
             let task = load_task(&tx, &existing)?;
             tx.commit()?;
             return Ok(task);
@@ -303,6 +326,44 @@ impl TaskMutationKind {
             }
         }
     }
+
+    /// States that satisfy `V4Command::matches_event` for an identical replay.
+    fn receipt_states(self) -> (V4TaskState, RunState) {
+        match self {
+            Self::Cancel => (V4TaskState::CancelRequested, RunState::CancelRequested),
+            Self::Pause => (V4TaskState::Paused, RunState::Running),
+            Self::Resume => (V4TaskState::Running, RunState::Running),
+        }
+    }
+}
+
+/// Rebuild a correlatable mutation receipt from the operation id without mutating.
+fn correlatable_mutation_receipt(
+    tx: &Transaction<'_>,
+    task_id: &str,
+    mutation: &V4TaskMutation,
+    kind: TaskMutationKind,
+) -> Result<V4Task, StoreError> {
+    let mut task = load_task(tx, task_id)?;
+    if task.task_id != mutation.task_id {
+        return Err(StoreError::CorruptData("mutation receipt"));
+    }
+    let (task_state, run_state) = kind.receipt_states();
+    task.state = task_state;
+    task.current_attempt.state = run_state;
+    if run_state.is_terminal() {
+        if task.current_attempt.finished_at_ms.is_none() {
+            task.current_attempt.finished_at_ms = Some(task.updated_at_ms);
+        }
+    } else {
+        task.current_attempt.finished_at_ms = None;
+    }
+    if task.revision < mutation.expected_revision {
+        task.revision = mutation.expected_revision.saturating_add(1);
+    }
+    task.validate()
+        .map_err(|_| StoreError::CorruptData("mutation receipt"))?;
+    Ok(task)
 }
 
 fn apply_task_state(
@@ -443,7 +504,7 @@ fn ensure_profile_revision(
     tx: &Transaction<'_>,
     profile_id: &str,
     revision: u64,
-    now_ms: u64,
+    _now_ms: u64,
 ) -> Result<(), StoreError> {
     let exists: Option<i64> = tx
         .query_row(
@@ -455,36 +516,18 @@ fn ensure_profile_revision(
     if exists.is_none() {
         return Err(StoreError::AssistantNotFound);
     }
-    let current: Option<(i64, String, i64)> = tx
+    let current: Option<i64> = tx
         .query_row(
-            "SELECT revision, digest, revocation_epoch FROM v4_profile_revisions WHERE profile_id=?1",
+            "SELECT revision FROM v4_profile_revisions WHERE profile_id=?1",
             params![profile_id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| row.get(0),
         )
         .optional()?;
+    // CreateTask may only bind an existing authoritative snapshot. Revision
+    // advancement belongs to the profile-update transaction, never task admission.
     match current {
-        Some((rev, _, _)) if rev as u64 == revision => Ok(()),
-        Some((rev, _, _)) if (rev as u64) > revision => Err(StoreError::AssistantConflict),
-        Some((rev, digest, epoch)) => {
-            // Advance to the requested revision when the profile document already exists.
-            if revision != (rev as u64).saturating_add(1) && revision <= rev as u64 {
-                return Err(StoreError::AssistantConflict);
-            }
-            tx.execute(
-                "UPDATE v4_profile_revisions SET revision=?2, digest=?3, revocation_epoch=?4, updated_at_ms=?5 WHERE profile_id=?1",
-                params![profile_id, revision as i64, digest, epoch, ms(now_ms)?],
-            )?;
-            Ok(())
-        }
-        None => {
-            let digest = sha_hex(&[profile_id.as_bytes(), b":", revision.to_string().as_bytes()]);
-            tx.execute(
-                "INSERT INTO v4_profile_revisions(profile_id, revision, digest, revocation_epoch, updated_at_ms)
-                 VALUES (?1,?2,?3,0,?4)",
-                params![profile_id, revision as i64, digest, ms(now_ms)?],
-            )?;
-            Ok(())
-        }
+        Some(rev) if rev as u64 == revision => Ok(()),
+        Some(_) | None => Err(StoreError::AssistantConflict),
     }
 }
 
@@ -548,7 +591,10 @@ fn request_digest(create: &V4TaskCreate) -> Result<String, StoreError> {
     Ok(sha_hex(&[&body[..]]))
 }
 
-fn mutation_digest(mutation: &V4TaskMutation, kind: TaskMutationKind) -> Result<String, StoreError> {
+fn mutation_digest(
+    mutation: &V4TaskMutation,
+    kind: TaskMutationKind,
+) -> Result<String, StoreError> {
     let body =
         serde_json::to_vec(mutation).map_err(|_| StoreError::InvalidInput("mutation digest"))?;
     Ok(sha_hex(&[kind.op_name().as_bytes(), b":", &body]))
@@ -564,11 +610,13 @@ fn sha_hex(parts: &[&[u8]]) -> String {
     for part in parts {
         h.update(part);
     }
-    h.finalize().iter().fold(String::with_capacity(64), |mut out, b| {
-        use std::fmt::Write;
-        let _ = write!(out, "{b:02x}");
-        out
-    })
+    h.finalize()
+        .iter()
+        .fold(String::with_capacity(64), |mut out, b| {
+            use std::fmt::Write;
+            let _ = write!(out, "{b:02x}");
+            out
+        })
 }
 
 fn execution_kind_sql(kind: V4TaskExecutionKind) -> &'static str {

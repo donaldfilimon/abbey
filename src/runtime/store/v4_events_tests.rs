@@ -1,7 +1,7 @@
 use super::*;
 use crate::app_core::{
-    V4PageQuery, V4PermissionProfile, V4TaskCreate, V4TaskEvent, V4TaskEventKind, V4TaskEventQuery,
-    V4TaskExecutionKind, V4TaskState,
+    V4PageQuery, V4PermissionProfile, V4ProfilePut, V4TaskCreate, V4TaskEvent, V4TaskEventKind,
+    V4TaskEventQuery, V4TaskExecutionKind, V4TaskState,
 };
 
 fn profile() -> V4PermissionProfile {
@@ -22,7 +22,14 @@ fn task_event_pages_are_watermarked_and_cursor_bound() {
     std::fs::create_dir_all(&root).unwrap();
     let store = RuntimeStore::open(&RuntimeStore::path_for_state_dir(&root)).unwrap();
     store
-        .v4_put_permission_profile(&profile(), 1_700_000_000_000)
+        .v4_put_profile(
+            &V4ProfilePut {
+                operation_id: "profile:events-seed".parse().unwrap(),
+                expected_revision: None,
+                profile: profile(),
+            },
+            1_700_000_000_000,
+        )
         .unwrap();
     let conversation = store
         .v4_create_conversation("events", 1_700_000_000_000)
