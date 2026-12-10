@@ -1,21 +1,27 @@
 # Remaining OB / sibling queue after Class A
 
-Honest frontier: Abbey is **not** complete until these close. Class A lanes stop here.
+Honest frontier: Abbey is **not** complete until these close. Class A in-repo lanes are merged; remaining work is OB/S only.
 
-## Class A PRs (agent-doable frontier)
+Main tip at Class A frontier close: `ea23abb` (America/New_York: 2026-12-10 ~09:44).
 
-| Lane | PR | Branch |
+## Class A PRs (agent-doable frontier) — merged
+
+| Lane | PR | Notes |
 |---|---|---|
-| PR0 re-baseline | #111 (merged) | — |
-| PR1 correctness | #112 | `cursor/abbey-class-a-pr1-correctness-b2e3` |
-| PR2 runtime-contracts | #113 | `cursor/abbey-class-a-pr2-authority-b2e3` |
-| PR2b federation/shell | #114 | `cursor/abbey-class-a-pr2b-federation-b2e3` |
-| PR5 desktop admin | #115 | `cursor/abbey-class-a-pr5-desktop-b2e3` |
-| PR6 models harnesses | #116 | `cursor/abbey-class-a-pr6-models-b2e3` |
-| PR3 MCP conformance | #117 | `cursor/abbey-class-a-pr3-mcp-b2e3` |
-| PR4 platforms | #118 | `cursor/abbey-class-a-pr4-platforms-b2e3` |
+| PR0 re-baseline | #111 | merged |
+| PR1 correctness | #112 | merged (+ capture deadline) |
+| PR2 runtime-contracts | #113 | merged |
+| PR2b federation/shell | #114 | merged (restack) |
+| PR5 desktop admin | #115 | merged |
+| PR6 models harnesses | #116 | merged (+ seed TEXT follow-up) |
+| PR3 MCP conformance | #117 | merged |
+| PR4 platforms | #118 | merged |
+| Owner-queue receipts | #119 | merged |
+| MCP SSE/stdio Codex | #120 | merged (orphaned by #117 tip) |
+| v4 tasks Codex | #121 | watermark / recover / replay / profile |
+| Edition mutex Codex | #122 | shared `MODEL_STORE_ENV_LOCK` |
 
-`runtime-contracts` stays **in_progress** until Task 10 claim promotion with fresh reviewer/bugbot evidence on #113. No Current claim promotion from a green local gate alone.
+`runtime-contracts` stays **in_progress** until Task 10 claim promotion with fresh reviewer/bugbot evidence. No Current claim promotion from a green local gate alone. No “Abbey complete” claim.
 
 ## Donald / host
 
