@@ -47,11 +47,12 @@ fn manifest_models_negotiate_reads_and_append_after_route_entries() {
         state: V3OperationState::NotDownloaded,
     }];
     let route = abi_route();
-    let authority = V3RuntimeAuthority::from_provider_routes(
-        [&route],
+    let authority = V3RuntimeAuthority::from_provider_routes([&route],
         manifest_models.clone(),
         store(),
         memory_route(),
+        None,
+        None,
         None,
     )
     .unwrap();
@@ -72,6 +73,8 @@ fn manifest_models_negotiate_reads_and_append_after_route_entries() {
         manifest_models,
         store(),
         memory_route(),
+        None,
+        None,
         None,
     )
     .unwrap();
@@ -104,6 +107,8 @@ fn negotiates_only_startup_bound_abi_model_reads() {
         Vec::new(),
         store(),
         memory_route(),
+        None,
+        None,
         None,
     )
     .unwrap();
@@ -164,6 +169,8 @@ fn no_abi_route_still_negotiates_safe_tools_and_canonical_claim_reads() {
         Vec::new(),
         Arc::clone(&store),
         memory_route(),
+        None,
+        None,
         None,
     )
     .unwrap();
@@ -348,7 +355,7 @@ include!("tests/approval_tests.rs");
 fn inventory_only_authority_refuses_exact_model_details() {
     let route = abi_route();
     let authority =
-        V3RuntimeAuthority::from_provider_routes([&route], vec![], store(), memory_route(), None)
+        V3RuntimeAuthority::from_provider_routes([&route], vec![], store(), memory_route(), None, None, None)
             .unwrap();
     let command = V3Command::ModelDetails(V3ResourceQuery {
         resource_id: "abi-local:local".into(),
@@ -368,9 +375,9 @@ fn inventory_only_authority_refuses_exact_model_details() {
 }
 
 #[test]
-fn worker_authority_is_denied_until_a_real_startup_adapter_exists() {
+fn worker_authority_is_denied_without_a_startup_adapter() {
     let authority =
-        V3RuntimeAuthority::from_provider_routes([], Vec::new(), store(), memory_route(), None)
+        V3RuntimeAuthority::from_provider_routes([], Vec::new(), store(), memory_route(), None, None, None)
             .unwrap();
     let requested = V3CapabilitySet::from_sorted(vec![V3Capability::ReadWorkers]).unwrap();
     let V3Event::Negotiated(negotiated) = authority
@@ -430,6 +437,8 @@ fn poll_events_first_page_watermark_is_bound_to_the_exact_query() {
         Arc::clone(&store),
         memory_route(),
         None,
+        None,
+        None,
     )
     .unwrap();
     let V3Event::Events(page) = authority
@@ -487,6 +496,8 @@ fn poll_events_refuses_a_cursor_from_another_query() {
         Vec::new(),
         Arc::clone(&store),
         memory_route(),
+        None,
+        None,
         None,
     )
     .unwrap();

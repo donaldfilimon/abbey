@@ -209,6 +209,10 @@ const fn device_name(device: V3ModelDevice) -> &'static str {
 }
 
 #[cfg(test)]
+#[path = "accel_harness_tests.rs"]
+mod accel_harness_tests;
+
+#[cfg(test)]
 mod inference_boundary_tests {
     use super::*;
     use abi_agent_runtime::ScriptedProvider;

@@ -3,9 +3,10 @@
 //! Only bounded safe tool inventory/invocation, one default-edition exact-call
 //! memory mutation plus approve/deny/cancel transitions, startup-bound fixed-route
 //! model inventory, optional signed local-model lifecycle and exact inference,
-//! exact stable-ID claim reads, one sanitized summary-only memory space, and
-//! durable PollEvents pages with query-bound watermarks are representable here.
-//! Training and worker grants remain absent.
+//! optional training-ledger authority (consent-gated, fail-closed without a
+//! trainer), optional local-IPC worker inventory, exact stable-ID claim reads,
+//! one sanitized summary-only memory space, and durable PollEvents pages with
+//! query-bound watermarks are representable here.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -35,10 +36,14 @@ mod memory_reads;
 pub(super) mod model_inventory;
 pub(super) mod model_lifecycle;
 mod tool_catalog;
+pub(super) mod training;
+pub(super) mod workers;
 
 use memory_reads::MemoryAuthority;
 use model_lifecycle::ModelLifecycleAuthority;
 use tool_catalog::{BoundTool, ToolRoute};
+use training::TrainingAuthority;
+use workers::WorkerAuthority;
 
 #[cfg(debug_assertions)]
 const TOOL_EXECUTION_FAILPOINT_ENV: &str = "ABBEY_TEST_TOOL_EXECUTION_FAILPOINT";
@@ -51,6 +56,8 @@ pub(super) struct V3RuntimeAuthority {
     tools: Vec<BoundTool>,
     models: Vec<V3EntityRecord>,
     model_lifecycle: Option<ModelLifecycleAuthority>,
+    training: Option<TrainingAuthority>,
+    workers: Option<WorkerAuthority>,
     store: Arc<RuntimeStore>,
     memory: MemoryAuthority,
     used_tool_call_ids: Mutex<HashSet<String>>,
@@ -66,6 +73,8 @@ impl V3RuntimeAuthority {
         store: Arc<RuntimeStore>,
         memory: MemoryEffectRoute,
         model_lifecycle: Option<ModelLifecycleAuthority>,
+        training: Option<TrainingAuthority>,
+        workers: Option<WorkerAuthority>,
     ) -> Result<Self, HandlerFailure> {
         // Route-derived entries keep the first inventory positions so existing
         // fixed-watermark pages over provider routes remain byte-stable.
@@ -121,6 +130,14 @@ impl V3RuntimeAuthority {
             available.push(V3Capability::DownloadModels);
             available.push(V3Capability::ManageModels);
         }
+        if training.is_some() {
+            available.push(V3Capability::ReadTraining);
+            available.push(V3Capability::ManageTraining);
+        }
+        if workers.is_some() {
+            available.push(V3Capability::ReadWorkers);
+            available.push(V3Capability::CancelJobs);
+        }
         available.push(V3Capability::ReadClaimsById);
         available.push(V3Capability::PollEvents);
         if model_lifecycle.is_some() {
@@ -132,6 +149,8 @@ impl V3RuntimeAuthority {
             tools,
             models,
             model_lifecycle,
+            training,
+            workers,
             store,
             memory,
             used_tool_call_ids: Mutex::new(used_tool_call_ids),
@@ -216,6 +235,20 @@ impl V3RuntimeAuthority {
             V3Command::InferenceStatus(query) => self.model_authority()?.inference_status(query),
             V3Command::InferModel(request) => self.model_authority()?.infer(request),
             V3Command::CancelModel(action) => self.model_authority()?.cancel(action),
+            V3Command::TrainingDatasetStatus(query) => {
+                self.training_authority()?.dataset_status(query)
+            }
+            V3Command::StartTraining(request) => self.training_authority()?.start(request),
+            V3Command::TrainingStatus(query) => self.training_authority()?.status(query),
+            V3Command::CancelTraining(action) => self.training_authority()?.cancel(action),
+            V3Command::TrainingMetrics(query) => self.training_authority()?.metrics(query),
+            V3Command::PromoteAdapter(action) => self.training_authority()?.promote(action),
+            V3Command::RollbackAdapter(action) => self.training_authority()?.rollback(action),
+            V3Command::ListClusters(page) => self.worker_authority()?.list_clusters(page),
+            V3Command::ListWorkers(page) => self.worker_authority()?.list_workers(page),
+            V3Command::WorkerHealth(query) => self.worker_authority()?.worker_health(query),
+            V3Command::JobStatus(query) => self.worker_authority()?.job_status(query),
+            V3Command::CancelJob(action) => self.worker_authority()?.cancel_job(action),
             V3Command::ClaimById(query) => {
                 let claim = crate::claims::CLAIMS
                     .iter()
@@ -243,6 +276,16 @@ impl V3RuntimeAuthority {
         self.model_lifecycle
             .as_ref()
             .ok_or_else(capability_denied_failure)
+    }
+
+    fn training_authority(&self) -> Result<&TrainingAuthority, HandlerFailure> {
+        self.training
+            .as_ref()
+            .ok_or_else(capability_denied_failure)
+    }
+
+    fn worker_authority(&self) -> Result<&WorkerAuthority, HandlerFailure> {
+        self.workers.as_ref().ok_or_else(capability_denied_failure)
     }
 
     /// Validate every echoed grant against startup authority and the command.

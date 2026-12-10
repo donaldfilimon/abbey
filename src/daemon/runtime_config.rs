@@ -16,6 +16,8 @@ pub struct RuntimeDaemonConfig {
     foundation_models_binary: Option<PathBuf>,
     model_runtime_config: Option<PathBuf>,
     model_manifest_dir: Option<PathBuf>,
+    training_runtime_config: Option<PathBuf>,
+    worker_runtime_config: Option<PathBuf>,
     manager: RunManagerConfig,
     delegated: DelegatedLimits,
 }
@@ -31,6 +33,8 @@ impl RuntimeDaemonConfig {
             foundation_models_binary: None,
             model_runtime_config: None,
             model_manifest_dir: None,
+            training_runtime_config: None,
+            worker_runtime_config: None,
             manager: RunManagerConfig::default(),
             delegated: DelegatedLimits::default(),
         }
@@ -64,6 +68,12 @@ impl RuntimeDaemonConfig {
             if let Some(path) = std::env::var_os(edition.scoped_env("MODEL_MANIFEST_DIR")) {
                 config.model_manifest_dir = Some(PathBuf::from(path));
             }
+            if let Some(path) = std::env::var_os(edition.scoped_env("TRAINING_RUNTIME_CONFIG")) {
+                config.training_runtime_config = Some(PathBuf::from(path));
+            }
+            if let Some(path) = std::env::var_os(edition.scoped_env("WORKER_RUNTIME_CONFIG")) {
+                config.worker_runtime_config = Some(PathBuf::from(path));
+            }
             let foundation_models = PathBuf::from("/usr/bin/fm");
             if foundation_models.is_file() {
                 config.foundation_models_binary = Some(foundation_models);
@@ -96,6 +106,20 @@ impl RuntimeDaemonConfig {
     #[must_use]
     pub fn bind_model_manifest_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.model_manifest_dir = Some(dir.into());
+        self
+    }
+
+    /// Bind one owner-only training-ledger authority document.
+    #[must_use]
+    pub fn bind_training_runtime_config(mut self, path: impl Into<PathBuf>) -> Self {
+        self.training_runtime_config = Some(path.into());
+        self
+    }
+
+    /// Bind one owner-only local-IPC worker inventory document.
+    #[must_use]
+    pub fn bind_worker_runtime_config(mut self, path: impl Into<PathBuf>) -> Self {
+        self.worker_runtime_config = Some(path.into());
         self
     }
 
@@ -137,6 +161,8 @@ impl RuntimeDaemonConfig {
             foundation_models_binary: self.foundation_models_binary,
             model_runtime_config: self.model_runtime_config,
             model_manifest_dir: self.model_manifest_dir,
+            training_runtime_config: self.training_runtime_config,
+            worker_runtime_config: self.worker_runtime_config,
             manager: self.manager,
             delegated: self.delegated,
         }
@@ -163,6 +189,14 @@ impl fmt::Debug for RuntimeDaemonConfig {
                 "model_manifest_dir",
                 &self.model_manifest_dir.as_ref().map(|_| "[BOUND]"),
             )
+            .field(
+                "training_runtime_config",
+                &self.training_runtime_config.as_ref().map(|_| "[BOUND]"),
+            )
+            .field(
+                "worker_runtime_config",
+                &self.worker_runtime_config.as_ref().map(|_| "[BOUND]"),
+            )
             .field("manager", &self.manager)
             .field("delegated", &self.delegated)
             .finish()
@@ -177,6 +211,8 @@ pub(crate) struct RuntimeConfigParts {
     pub foundation_models_binary: Option<PathBuf>,
     pub model_runtime_config: Option<PathBuf>,
     pub model_manifest_dir: Option<PathBuf>,
+    pub training_runtime_config: Option<PathBuf>,
+    pub worker_runtime_config: Option<PathBuf>,
     pub manager: RunManagerConfig,
     pub delegated: DelegatedLimits,
 }
@@ -207,6 +243,10 @@ pub enum RuntimeConfigError {
     Routes,
     #[error("daemon model runtime authority is invalid")]
     ModelRuntime,
+    #[error("daemon training runtime authority is invalid")]
+    TrainingRuntime,
+    #[error("daemon worker runtime authority is invalid")]
+    WorkerRuntime,
     #[error("daemon runtime database could not be opened")]
     Store,
     #[error("daemon legacy conversation metadata could not be safely retained")]

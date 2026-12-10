@@ -18,6 +18,8 @@ use crate::runtime::{
 
 use super::runtime_config::{RuntimeConfigError, RuntimeDaemonConfig, open_private_store};
 use super::runtime_v3::model_lifecycle::ModelLifecycleAuthority;
+use super::runtime_v3::training::TrainingAuthority;
+use super::runtime_v3::workers::WorkerAuthority;
 use super::runtime_v3::{MemoryEffectRoute, V3RuntimeAuthority, model_inventory};
 use super::server::{DaemonHandler, HandlerFailure};
 use super::{FederationRequest, FederationResponse, FederationService};
@@ -102,6 +104,7 @@ impl RuntimeHandler {
                 .map(|provider| v4_route(provider.backend(), provider.model()))
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|_| RuntimeConfigError::Routes)?;
+            let memory_backend = parts.memory_backend.clone();
             let memory = MemoryEffectRoute::new(parts.state_root.clone(), parts.memory_backend);
             let manifest_models = model_inventory::build(parts.model_manifest_dir.as_deref())
                 .map_err(|_| RuntimeConfigError::ModelManifests)?;
@@ -113,12 +116,32 @@ impl RuntimeHandler {
                 })
                 .transpose()
                 .map_err(|_| RuntimeConfigError::ModelRuntime)?;
+            let training = parts
+                .training_runtime_config
+                .as_deref()
+                .map(|path| {
+                    TrainingAuthority::open(
+                        path,
+                        MemoryEffectRoute::new(parts.state_root.clone(), memory_backend.clone()),
+                        Arc::clone(&store),
+                    )
+                })
+                .transpose()
+                .map_err(|_| RuntimeConfigError::TrainingRuntime)?;
+            let workers = parts
+                .worker_runtime_config
+                .as_deref()
+                .map(|path| WorkerAuthority::open(path, Arc::clone(&store)))
+                .transpose()
+                .map_err(|_| RuntimeConfigError::WorkerRuntime)?;
             let v3 = V3RuntimeAuthority::from_provider_routes(
                 executor.routes(),
                 manifest_models,
                 Arc::clone(&store),
                 memory,
                 model_lifecycle,
+                training,
+                workers,
             )
             .map_err(|_| RuntimeConfigError::Routes)?;
             let context =
@@ -373,7 +396,9 @@ fn map_store_error(error: StoreError) -> HandlerFailure {
         | StoreError::ToolApprovalDigestMismatch
         | StoreError::ToolExecutionConflict
         | StoreError::ModelOperationConflict
-        | StoreError::ModelOperationCapacity => invalid_command_failure(),
+        | StoreError::ModelOperationCapacity
+        | StoreError::TrainingOperationConflict
+        | StoreError::TrainingOperationCapacity => invalid_command_failure(),
         StoreError::ToolApprovalNotFound(_) | StoreError::ToolExecutionNotFound(_) => {
             not_found_failure()
         }
@@ -381,7 +406,9 @@ fn map_store_error(error: StoreError) -> HandlerFailure {
         StoreError::AssistantConflict => {
             HandlerFailure::new("conflict", "resource conflicts with stored state")
         }
-        StoreError::ModelOperationNotFound(_) => not_found_failure(),
+        StoreError::ModelOperationNotFound(_) | StoreError::TrainingOperationNotFound(_) => {
+            not_found_failure()
+        }
         StoreError::CorruptData(_)
         | StoreError::Migration(_)
         | StoreError::Database(_)

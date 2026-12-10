@@ -38,5 +38,5 @@ pub use store::{
     NewAuditEvent, NewModelOperation, NewRun, NewRunEvent, NewToolApproval, RunEvent, RunRecord,
     RuntimeStore, StoreError, ToolApprovalDecision, ToolApprovalEvent, ToolApprovalRecord,
     ToolApprovalState, ToolExecutionEvent, ToolExecutionOutcome, ToolExecutionPreparation,
-    ToolExecutionRecord, ToolExecutionState,
+    ToolExecutionRecord, ToolExecutionState, TrainingOperation, TrainingState, opaque_dataset_ref,
 };

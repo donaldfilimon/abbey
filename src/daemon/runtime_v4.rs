@@ -252,9 +252,12 @@ fn map_store(error: StoreError) -> HandlerFailure {
         | StoreError::ToolExecutionConflict
         | StoreError::ModelOperationConflict
         | StoreError::ModelOperationCapacity
+        | StoreError::TrainingOperationConflict
+        | StoreError::TrainingOperationCapacity
         | StoreError::ToolApprovalNotFound(_)
         | StoreError::ToolExecutionNotFound(_)
-        | StoreError::ModelOperationNotFound(_) => internal(),
+        | StoreError::ModelOperationNotFound(_)
+        | StoreError::TrainingOperationNotFound(_) => internal(),
     }
 }
 

@@ -141,6 +141,8 @@ fn scoped_variable_namespaces_are_disjoint_and_cover_state_files() {
         "HISTORY_FILE",
         "MODEL_MANIFEST_DIR",
         "MODEL_RUNTIME_CONFIG",
+        "TRAINING_RUNTIME_CONFIG",
+        "WORKER_RUNTIME_CONFIG",
         "EMBEDDING_API_KEY",
     ] {
         assert!(

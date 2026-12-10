@@ -672,6 +672,156 @@ impl V3DaemonSession {
         Err(ClientError::UnsupportedPlatform)
     }
 
+    /// Read train-candidate dataset status without retry or replay.
+    #[cfg(unix)]
+    pub fn training_dataset_status(
+        &self,
+        query: V3ResourceQuery,
+    ) -> Result<crate::app_core::V3EntityRecord, ClientError> {
+        query
+            .validate()
+            .map_err(|_| ClientError::InvalidV3Request)?;
+        self.require(V3Capability::ReadTraining)?;
+        let event = super::unix::request_v3(
+            &self.client.config,
+            self.negotiation.granted.clone(),
+            V3Command::TrainingDatasetStatus(query.clone()),
+        )?;
+        let V3Event::TrainingDatasetStatus(record) = event else {
+            return Err(ClientError::UnexpectedV3Event {
+                expected: "training dataset status",
+                received: super::v3_event_name(&event),
+            });
+        };
+        record
+            .validate()
+            .map_err(|_| ClientError::InvalidV3Response)?;
+        if record.id != query.resource_id {
+            return Err(ClientError::InvalidV3Response);
+        }
+        Ok(record)
+    }
+
+    /// Windows remains fail-closed until the named-pipe transport lands.
+    #[cfg(not(unix))]
+    pub fn training_dataset_status(
+        &self,
+        _query: V3ResourceQuery,
+    ) -> Result<crate::app_core::V3EntityRecord, ClientError> {
+        Err(ClientError::UnsupportedPlatform)
+    }
+
+    /// Start one consent-gated training ledger operation; never mutates weights here.
+    #[cfg(unix)]
+    pub fn start_training(
+        &self,
+        request: crate::app_core::V3TrainingStart,
+    ) -> Result<V3OperationStatus, ClientError> {
+        request
+            .validate()
+            .map_err(|_| ClientError::InvalidV3Request)?;
+        self.require(V3Capability::ManageTraining)?;
+        let event = super::unix::request_v3(
+            &self.client.config,
+            self.negotiation.granted.clone(),
+            V3Command::StartTraining(request.clone()),
+        )?;
+        let V3Event::TrainingStatus(status) = event else {
+            return Err(ClientError::UnexpectedV3Event {
+                expected: "training status",
+                received: super::v3_event_name(&event),
+            });
+        };
+        status
+            .validate()
+            .map_err(|_| ClientError::InvalidV3Response)?;
+        if status.operation_id != request.operation_id {
+            return Err(ClientError::InvalidV3Response);
+        }
+        Ok(status)
+    }
+
+    /// Windows remains fail-closed until the named-pipe transport lands.
+    #[cfg(not(unix))]
+    pub fn start_training(
+        &self,
+        _request: crate::app_core::V3TrainingStart,
+    ) -> Result<V3OperationStatus, ClientError> {
+        Err(ClientError::UnsupportedPlatform)
+    }
+
+    /// Read one durable training-operation status without retry or replay.
+    #[cfg(unix)]
+    pub fn training_status(
+        &self,
+        query: V3ResourceQuery,
+    ) -> Result<V3OperationStatus, ClientError> {
+        query
+            .validate()
+            .map_err(|_| ClientError::InvalidV3Request)?;
+        self.require(V3Capability::ReadTraining)?;
+        let event = super::unix::request_v3(
+            &self.client.config,
+            self.negotiation.granted.clone(),
+            V3Command::TrainingStatus(query.clone()),
+        )?;
+        let V3Event::TrainingStatus(status) = event else {
+            return Err(ClientError::UnexpectedV3Event {
+                expected: "training status",
+                received: super::v3_event_name(&event),
+            });
+        };
+        status
+            .validate()
+            .map_err(|_| ClientError::InvalidV3Response)?;
+        if status.operation_id != query.resource_id {
+            return Err(ClientError::InvalidV3Response);
+        }
+        Ok(status)
+    }
+
+    /// Windows remains fail-closed until the named-pipe transport lands.
+    #[cfg(not(unix))]
+    pub fn training_status(
+        &self,
+        _query: V3ResourceQuery,
+    ) -> Result<V3OperationStatus, ClientError> {
+        Err(ClientError::UnsupportedPlatform)
+    }
+
+    /// Cancel one non-terminal training operation.
+    #[cfg(unix)]
+    pub fn cancel_training(&self, action: V3Action) -> Result<V3OperationStatus, ClientError> {
+        action
+            .validate()
+            .map_err(|_| ClientError::InvalidV3Request)?;
+        self.require(V3Capability::ManageTraining)?;
+        let event = super::unix::request_v3(
+            &self.client.config,
+            self.negotiation.granted.clone(),
+            V3Command::CancelTraining(action.clone()),
+        )?;
+        let V3Event::TrainingStatus(status) = event else {
+            return Err(ClientError::UnexpectedV3Event {
+                expected: "training status",
+                received: super::v3_event_name(&event),
+            });
+        };
+        status
+            .validate()
+            .map_err(|_| ClientError::InvalidV3Response)?;
+        if status.operation_id != action.resource_id {
+            return Err(ClientError::InvalidV3Response);
+        }
+        Ok(status)
+    }
+
+    /// Windows remains fail-closed until the named-pipe transport lands.
+    #[cfg(not(unix))]
+    pub fn cancel_training(&self, _action: V3Action) -> Result<V3OperationStatus, ClientError> {
+        Err(ClientError::UnsupportedPlatform)
+    }
+
     #[cfg(unix)]
     fn model_action(
         &self,

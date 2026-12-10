@@ -29,6 +29,7 @@ const RECORD_ID_DOMAIN: &[u8] = b"abbey:v3-memory-record:v1\0";
 const QUERY_DOMAIN: &[u8] = b"abbey:v3-memory-query:v1\0";
 
 /// Startup-owned route for this edition's exact memory backend.
+#[derive(Clone)]
 pub(crate) struct MemoryEffectRoute {
     state_root: PathBuf,
     backend: String,
@@ -40,6 +41,14 @@ impl MemoryEffectRoute {
             state_root,
             backend,
         }
+    }
+
+    pub(crate) fn state_root(&self) -> &PathBuf {
+        &self.state_root
+    }
+
+    pub(crate) fn backend(&self) -> &str {
+        &self.backend
     }
 }
 
