@@ -437,6 +437,8 @@ fn poll_events_first_page_watermark_is_bound_to_the_exact_query() {
         Arc::clone(&store),
         memory_route(),
         None,
+        None,
+        None,
     )
     .unwrap();
     let V3Event::Events(page) = authority
@@ -494,6 +496,8 @@ fn poll_events_refuses_a_cursor_from_another_query() {
         Vec::new(),
         Arc::clone(&store),
         memory_route(),
+        None,
+        None,
         None,
     )
     .unwrap();
