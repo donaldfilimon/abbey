@@ -135,8 +135,8 @@ test("the chat surface is answered by the conversation session, not the status",
 test("every other surface keeps the ordinary grant rule", () => {
   for (const surface of SURFACES) {
     if (surface.id === "chat") continue;
-    expect(grantedFor(surface.id, surface, status, [], false)).toBe(
-      available(surface, status, []),
+    expect(grantedFor(surface.id, surface, status, [], false, [])).toBe(
+      available(surface, status, [], []),
     );
   }
 });
