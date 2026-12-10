@@ -1284,14 +1284,51 @@
       "id": "mcp-server-conformance",
       "milestone": "tools-editions",
       "owner": "Abbey MCP protocol maintainer",
-      "status": "open",
+      "status": "complete",
       "acceptance": [
         "Pin and validate the official served protocol revision; implement version-appropriate lifecycle, cooperative cancellation and bounded streaming/resumability with classic-client compatibility fixtures",
         "Advertise resources/prompts/tasks only for exact registered read-only handlers; test frame/depth limits, stale/cross-client sessions, slow consumers, cancellation and secret redaction",
         "Keep non-loopback unavailable unless separately reviewed TLS/resource-server authentication, PKCE/resource indicators/audience binding, revocation and redirect/Host/Origin protection pass; personal execution never enters served MCP"
       ],
       "todos": [],
-      "evidence": {},
+      "evidence": {
+        "source": {
+          "status": "passed",
+          "refs": [
+            "src/mcp_host/serve.rs",
+            "src/mcp_host/cancel.rs",
+            "src/mcp_host/catalog.rs",
+            "src/mcp_host/http/stream.rs",
+            "src/mcp_host/http/mod.rs",
+            "src/mcp_host/limits.rs",
+            "docs/verification/2026-12-10-mcp-revision.md"
+          ]
+        },
+        "automated": {
+          "status": "passed",
+          "refs": [
+            "tests/mcp_conformance.rs",
+            "tests/mcp_http.rs",
+            "src/mcp_host/http/stream.rs",
+            "docs/verification/2026-12-10-mcp-conformance.md"
+          ]
+        },
+        "protocol_conformance": {
+          "status": "passed",
+          "refs": [
+            "docs/verification/2026-12-10-mcp-revision.md",
+            "docs/verification/2026-12-10-mcp-conformance.md",
+            "tests/mcp_conformance.rs::notifications_cancelled_stops_an_in_flight_request",
+            "tests/mcp_conformance.rs::get_stream_resumes_from_last_event_id_within_bounds",
+            "tests/mcp_conformance.rs::a_slow_consumer_is_disconnected_at_the_buffer_ceiling",
+            "tests/mcp_conformance.rs::a_stale_or_cross_client_session_is_refused",
+            "tests/mcp_conformance.rs::capabilities_list_resources_only_when_a_read_only_handler_is_registered",
+            "tests/mcp_conformance.rs::an_unregistered_prompt_is_never_advertised",
+            "tests/mcp_conformance.rs::served_mcp_never_lists_shell_exec_in_any_edition",
+            "tests/mcp_http.rs::the_transport_refuses_what_it_does_not_implement"
+          ]
+        }
+      },
       "required_evidence": [
         "source",
         "automated",

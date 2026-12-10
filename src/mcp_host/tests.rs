@@ -199,7 +199,7 @@ fn unknown_method_is_method_not_found() {
     let mut server = initialized();
     let response = frame(
         &mut server,
-        json!({"jsonrpc": "2.0", "id": 9, "method": "resources/list"}),
+        json!({"jsonrpc": "2.0", "id": 9, "method": "no_such_capability/list"}),
     )
     .unwrap();
     assert_eq!(error_code(&response), METHOD_NOT_FOUND);

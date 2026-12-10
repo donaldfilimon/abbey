@@ -41,21 +41,24 @@
 //! rebinding. [`origin`] closes that with parsed `Host` and `Origin` checks;
 //! see that module for the reasoning and the hostile cases covered.
 //!
-//! ## Not implemented here
+//! ## Streaming
 //!
-//! No SSE/`GET` stream, no resumability, no pipelining or keep-alive (one
-//! request per connection, `Connection: close`), no chunked request bodies, and
-//! no `resources`/`prompts`/`tasks` capabilities.
+//! `GET /mcp` with `Accept: text/event-stream` opens a bounded, resumable SSE
+//! stream for that session (`Last-Event-ID` replays within
+//! [`super::limits::MAX_SSE_BUFFER_EVENTS`]). A slow consumer that lets the
+//! buffer hit the ceiling is disconnected. Pipelining, keep-alive, and chunked
+//! request bodies remain unimplemented.
 
 mod gate;
 mod origin;
 mod session;
+pub(crate) mod stream;
 mod wire;
 
 #[cfg(test)]
 mod tests;
 
-use std::io::BufReader;
+use std::io::{BufReader, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -70,10 +73,11 @@ use super::jsonrpc::{self, INVALID_REQUEST, REQUEST_TOO_LARGE};
 use super::limits::{
     DEFAULT_HTTP_PORT, HTTP_READ_TIMEOUT, HTTP_SESSION_IDLE_TIMEOUT, HTTP_WRITE_TIMEOUT,
     MAX_CONCURRENT_REQUESTS, MAX_HTTP_SESSIONS, MAX_REQUEST_BYTES, MAX_REQUESTS_PER_WINDOW,
-    RATE_LIMIT_WINDOW,
+    RATE_LIMIT_WINDOW, SSE_IDLE_TIMEOUT,
 };
 use gate::{ConcurrencyGate, RateLimiter};
 use session::SessionTable;
+use stream::{PushOutcome, SessionStream, WaitResult, format_sse_event};
 use wire::{HttpError, HttpRequest, ReadOutcome};
 
 /// The single endpoint path, plus `/` as an alias for convenience.
@@ -333,13 +337,22 @@ fn serve_connection(stream: TcpStream, sessions: &SessionTable, config: &HttpCon
     let outcome = wire::read_request(&mut reader, deadline);
     drop(reader);
 
-    let response = match outcome {
-        ReadOutcome::Disconnected => return,
-        ReadOutcome::Rejected(error) => HttpResponse::from_http_error(&error),
-        ReadOutcome::Request(request) => respond(&request, sessions),
-    };
-    let mut writer = &stream;
-    let _ = wire::write_all_deadline(&mut writer, &response.bytes(), config.write_timeout);
+    match outcome {
+        ReadOutcome::Disconnected => {}
+        ReadOutcome::Rejected(error) => {
+            let response = HttpResponse::from_http_error(&error);
+            let mut writer = &stream;
+            let _ = wire::write_all_deadline(&mut writer, &response.bytes(), config.write_timeout);
+        }
+        ReadOutcome::Request(request) if request.method == "GET" => {
+            serve_get_stream(&stream, &request, sessions, config);
+        }
+        ReadOutcome::Request(request) => {
+            let response = respond(&request, sessions);
+            let mut writer = &stream;
+            let _ = wire::write_all_deadline(&mut writer, &response.bytes(), config.write_timeout);
+        }
+    }
 }
 
 /// A fully-determined HTTP response.
@@ -423,18 +436,129 @@ fn respond(request: &HttpRequest, sessions: &SessionTable) -> HttpResponse {
                 "unknown or already-released Mcp-Session-Id",
             ),
         },
+        // GET is handled in `serve_connection` so the SSE body can stream.
         "GET" => HttpResponse::rpc_error(
             405,
             INVALID_REQUEST,
-            "GET is not supported: this transport implements POST only. Server-Sent Events \
-             streaming and resumability are not implemented.",
+            "GET must be accepted with Accept: text/event-stream",
         ),
         other => HttpResponse::rpc_error(
             405,
             INVALID_REQUEST,
-            &format!("method `{other}` is not supported — use POST {ENDPOINT_PATH}"),
+            &format!("method `{other}` is not supported — use POST or GET {ENDPOINT_PATH}"),
         ),
     }
+}
+
+/// Open a bounded SSE stream for a valid session, or refuse stale/cross-client ids.
+fn serve_get_stream(
+    stream: &TcpStream,
+    request: &HttpRequest,
+    sessions: &SessionTable,
+    config: &HttpConfig,
+) {
+    if let Err(rejection) = origin::check(request.header("host"), request.header("origin")) {
+        let response = HttpResponse::rpc_error(403, INVALID_REQUEST, rejection.message());
+        let mut writer = stream;
+        let _ = wire::write_all_deadline(&mut writer, &response.bytes(), config.write_timeout);
+        return;
+    }
+    if request.path != ENDPOINT_PATH && request.path != "/" {
+        let response = HttpResponse::rpc_error(
+            404,
+            INVALID_REQUEST,
+            &format!(
+                "unknown path `{}` — the MCP endpoint is {ENDPOINT_PATH}",
+                request.path
+            ),
+        );
+        let mut writer = stream;
+        let _ = wire::write_all_deadline(&mut writer, &response.bytes(), config.write_timeout);
+        return;
+    }
+    let accept = request.header("accept").unwrap_or_default();
+    if !accept
+        .split(',')
+        .any(|part| part.trim().eq_ignore_ascii_case("text/event-stream"))
+    {
+        let response = HttpResponse::rpc_error(
+            405,
+            INVALID_REQUEST,
+            "GET requires Accept: text/event-stream",
+        );
+        let mut writer = stream;
+        let _ = wire::write_all_deadline(&mut writer, &response.bytes(), config.write_timeout);
+        return;
+    }
+    let Some(session_id) = request.header("mcp-session-id") else {
+        let response = HttpResponse::rpc_error(
+            400,
+            INVALID_REQUEST,
+            &format!("missing {SESSION_HEADER} — open a session with POST initialize first"),
+        );
+        let mut writer = stream;
+        let _ = wire::write_all_deadline(&mut writer, &response.bytes(), config.write_timeout);
+        return;
+    };
+    let Some(handles) = sessions.get(session_id) else {
+        let response = HttpResponse::rpc_error(
+            404,
+            INVALID_REQUEST,
+            "unknown, expired, or cross-client Mcp-Session-Id",
+        );
+        let mut writer = stream;
+        let _ = wire::write_all_deadline(&mut writer, &response.bytes(), config.write_timeout);
+        return;
+    };
+
+    let last_event_id = request.header("last-event-id");
+    let mut writer = stream;
+    let header = sse_response_headers();
+    if wire::write_all_deadline(&mut writer, &header, config.write_timeout).is_err() {
+        return;
+    }
+
+    let generation = handles.stream.generation();
+    let mut cursor = last_event_id.map(str::to_owned);
+    for event in handles.stream.replay_after(last_event_id) {
+        if write_sse_event(&mut writer, &event, config.write_timeout).is_err() {
+            return;
+        }
+        cursor = Some(event.id);
+    }
+
+    loop {
+        match handles
+            .stream
+            .wait_after(cursor.as_deref(), generation, SSE_IDLE_TIMEOUT)
+        {
+            WaitResult::Event(event) => {
+                if write_sse_event(&mut writer, &event, config.write_timeout).is_err() {
+                    return;
+                }
+                cursor = Some(event.id);
+            }
+            WaitResult::Disconnected | WaitResult::IdleTimeout => return,
+        }
+    }
+}
+
+fn sse_response_headers() -> Vec<u8> {
+    let mut out = b"HTTP/1.1 200 OK\r\n".to_vec();
+    out.extend_from_slice(b"Content-Type: text/event-stream\r\n");
+    out.extend_from_slice(b"Cache-Control: no-store\r\n");
+    out.extend_from_slice(b"X-Content-Type-Options: nosniff\r\n");
+    out.extend_from_slice(b"Connection: close\r\n");
+    out.extend_from_slice(b"\r\n");
+    out
+}
+
+fn write_sse_event(
+    writer: &mut impl Write,
+    event: &stream::SseEvent,
+    timeout: Duration,
+) -> std::io::Result<()> {
+    wire::write_all_deadline(writer, &format_sse_event(event), timeout)
 }
 
 fn post(request: &HttpRequest, sessions: &SessionTable) -> HttpResponse {
@@ -467,9 +591,37 @@ fn post(request: &HttpRequest, sessions: &SessionTable) -> HttpResponse {
 
     let method = peek_method(&request.body);
     let supplied = request.header("mcp-session-id");
-    let (server, minted) = match method.as_deref() {
+
+    // Cooperative cancel must not wait on the session's Server mutex: the
+    // in-flight tools/call holds that lock while polling the cancel board.
+    if method.as_deref() == Some("notifications/cancelled") {
+        let Some(session_id) = supplied else {
+            return HttpResponse::rpc_error(
+                400,
+                INVALID_REQUEST,
+                &format!("missing {SESSION_HEADER} for notifications/cancelled"),
+            );
+        };
+        let Some(handles) = sessions.get(session_id) else {
+            return HttpResponse::rpc_error(
+                404,
+                INVALID_REQUEST,
+                "unknown or expired Mcp-Session-Id — send `initialize` again",
+            );
+        };
+        if let Some(request_id) = peek_cancel_request_id(&request.body) {
+            let _ = handles.cancel.cancel(&request_id);
+        }
+        return HttpResponse {
+            status: 202,
+            headers: Vec::new(),
+            body: Vec::new(),
+        };
+    }
+
+    let (handles, minted) = match method.as_deref() {
         Some("initialize") => match sessions.create() {
-            Some((id, server)) => (server, Some(id)),
+            Some((id, handles)) => (handles, Some(id)),
             None => {
                 return HttpResponse::rpc_error(
                     503,
@@ -483,7 +635,7 @@ fn post(request: &HttpRequest, sessions: &SessionTable) -> HttpResponse {
         },
         _ => match supplied {
             Some(id) => match sessions.get(id) {
-                Some(server) => (server, None),
+                Some(handles) => (handles, None),
                 None => {
                     return HttpResponse::rpc_error(
                         404,
@@ -496,7 +648,14 @@ fn post(request: &HttpRequest, sessions: &SessionTable) -> HttpResponse {
             // error, not a missing-header error: answer it with the JSON-RPC
             // diagnostic the shared dispatch produces rather than a transport
             // complaint the client cannot act on.
-            None if method.is_none() => (Arc::new(Mutex::new(Server::new())), None),
+            None if method.is_none() => (
+                session::SessionHandles {
+                    server: Arc::new(Mutex::new(Server::new())),
+                    cancel: super::CancelBoard::new(),
+                    stream: SessionStream::new(),
+                },
+                None,
+            ),
             None => {
                 return HttpResponse::rpc_error(
                     400,
@@ -510,7 +669,10 @@ fn post(request: &HttpRequest, sessions: &SessionTable) -> HttpResponse {
         },
     };
 
-    let mut guard = server.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut guard = handles
+        .server
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     let dispatched = guard.handle_frame(&request.body);
     let mut headers: Vec<(&'static str, String)> = Vec::new();
     if let Some(id) = minted {
@@ -518,18 +680,45 @@ fn post(request: &HttpRequest, sessions: &SessionTable) -> HttpResponse {
     }
     match dispatched {
         // A notification produces no JSON-RPC response; Streamable HTTP says to
-        // acknowledge it with 202 and an empty body.
+        // acknowledge it with 202 and an empty body. Cancelled in-flight
+        // requests also land here — MCP forbids a late response.
         None => HttpResponse {
             status: 202,
             headers,
             body: Vec::new(),
         },
-        Some(response) => HttpResponse {
-            status: 200,
-            headers,
-            body: guard.encode_frame(&response).into_bytes(),
-        },
+        Some(response) => {
+            let body = guard.encode_frame(&response);
+            // Buffer the response for GET resume within the session ceiling.
+            match handles.stream.push(body.clone()) {
+                PushOutcome::Ok | PushOutcome::TooLarge => {}
+                PushOutcome::SlowConsumerDisconnected => {}
+            }
+            HttpResponse {
+                status: 200,
+                headers,
+                body: body.into_bytes(),
+            }
+        }
     }
+}
+
+#[derive(serde::Deserialize)]
+struct CancelPeek {
+    #[serde(default)]
+    params: Option<CancelParams>,
+}
+
+#[derive(serde::Deserialize)]
+struct CancelParams {
+    #[serde(rename = "requestId", default)]
+    request_id: Option<serde_json::Value>,
+}
+
+fn peek_cancel_request_id(body: &[u8]) -> Option<serde_json::Value> {
+    serde_json::from_slice::<CancelPeek>(body)
+        .ok()
+        .and_then(|peek| peek.params.and_then(|params| params.request_id))
 }
 
 /// `abbey mcp serve http [--host H] [--port P]`.

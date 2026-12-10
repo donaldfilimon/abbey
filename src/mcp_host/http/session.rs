@@ -22,17 +22,35 @@
 //! docs). The table is bounded so that repeated `initialize` calls cannot pin
 //! memory: idle sessions are swept first, and only then is a new session
 //! refused.
+//!
+//! ## Cancel and stream are lock-free relative to tool work
+//!
+//! [`CancelBoard`] and [`SessionStream`] live beside the `Server` mutex so a
+//! second connection can cancel an in-flight tool or resume an SSE stream
+//! without waiting for that tool to finish.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use crate::mcp_host::CancelBoard;
 use crate::mcp_host::Server;
+use crate::mcp_host::http::stream::SessionStream;
 
 /// One live session: an MCP server plus the last time it was touched.
 struct Entry {
     server: Arc<Mutex<Server>>,
+    cancel: CancelBoard,
+    stream: SessionStream,
     last_seen: Instant,
+}
+
+/// Handles shared without taking the session's `Server` lock.
+#[derive(Clone)]
+pub struct SessionHandles {
+    pub server: Arc<Mutex<Server>>,
+    pub cancel: CancelBoard,
+    pub stream: SessionStream,
 }
 
 /// A bounded, idle-expiring table of MCP sessions.
@@ -53,41 +71,54 @@ impl SessionTable {
     }
 
     /// Mint a session, or `None` when the table is full even after a sweep.
-    pub fn create(&self) -> Option<(String, Arc<Mutex<Server>>)> {
+    pub fn create(&self) -> Option<(String, SessionHandles)> {
         self.create_at(Instant::now())
     }
 
     /// Deterministic form used by the capacity/expiry test.
-    pub fn create_at(&self, now: Instant) -> Option<(String, Arc<Mutex<Server>>)> {
+    pub fn create_at(&self, now: Instant) -> Option<(String, SessionHandles)> {
         let mut entries = self.lock();
         Self::sweep(&mut entries, now, self.idle_timeout);
         if entries.len() >= self.capacity {
             return None;
         }
         let id = uuid::Uuid::new_v4().to_string();
-        let server = Arc::new(Mutex::new(Server::new()));
+        let cancel = CancelBoard::new();
+        let stream = SessionStream::new();
+        let server = Arc::new(Mutex::new(Server::with_cancel_board(cancel.clone())));
+        let handles = SessionHandles {
+            server: Arc::clone(&server),
+            cancel: cancel.clone(),
+            stream: stream.clone(),
+        };
         entries.insert(
             id.clone(),
             Entry {
-                server: Arc::clone(&server),
+                server,
+                cancel,
+                stream,
                 last_seen: now,
             },
         );
-        Some((id, server))
+        Some((id, handles))
     }
 
     /// Look a session up and mark it as used.
-    pub fn get(&self, id: &str) -> Option<Arc<Mutex<Server>>> {
+    pub fn get(&self, id: &str) -> Option<SessionHandles> {
         self.get_at(id, Instant::now())
     }
 
     /// Deterministic form used by the capacity/expiry test.
-    pub fn get_at(&self, id: &str, now: Instant) -> Option<Arc<Mutex<Server>>> {
+    pub fn get_at(&self, id: &str, now: Instant) -> Option<SessionHandles> {
         let mut entries = self.lock();
         Self::sweep(&mut entries, now, self.idle_timeout);
         let entry = entries.get_mut(id)?;
         entry.last_seen = now;
-        Some(Arc::clone(&entry.server))
+        Some(SessionHandles {
+            server: Arc::clone(&entry.server),
+            cancel: entry.cancel.clone(),
+            stream: entry.stream.clone(),
+        })
     }
 
     /// Drop a session (`DELETE`). `true` when one was actually removed.

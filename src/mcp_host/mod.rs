@@ -31,20 +31,24 @@
 //!
 //! ## What this slice does not implement
 //!
-//! HTTPS/TLS, non-loopback binding, OAuth 2.1/PKCE, resource indicators,
-//! token-audience binding, SSE/`GET` streaming with resumability, and the
-//! stateless MCP lifecycle revision are all absent. They are deliberately left
-//! out rather than stubbed; see `tasks/todo.md` Phase 9 and the
+//! HTTPS/TLS, non-loopback binding, OAuth 2.1/PKCE, resource indicators, and
+//! token-audience binding are absent. Bounded loopback SSE/`GET` streaming with
+//! `Last-Event-ID` resume is implemented; the stateless MCP lifecycle revision
+//! is not. See `tasks/todo.md` Phase 9 and the
 //! `mcp-server-http-loopback-readonly` claim. The HTTP transport is
 //! **unauthenticated**: loopback-only bounds *who can reach it* (no off-host
 //! caller), not *who may call it* (any local process may).
 
+mod cancel;
+mod catalog;
 mod http;
 mod jsonrpc;
 mod limits;
 mod redact;
 mod serve;
 mod tools;
+
+pub(crate) use cancel::CancelBoard;
 
 #[cfg(test)]
 mod tests;
@@ -109,11 +113,12 @@ pub fn print_registry() -> Result<i32> {
         println!("  {:<18} {}", "", tool.description);
     }
     println!(
-        "\nStreamable HTTP is implemented for loopback only, and it is unauthenticated: any\n\
+        "\n         Streamable HTTP is implemented for loopback only, and it is unauthenticated: any\n\
          local process may call it while it runs, and {SESSION_HEADER} is a routing key, not a\n\
-         credential. A non-loopback bind is a hard error, not a warning. HTTPS/TLS, OAuth\n\
-         2.1/PKCE, resource indicators, token-audience binding, SSE streaming/resumability,\n\
-         and the stateless-lifecycle revision are NOT implemented (`abbey claims proposed`)."
+         credential. A non-loopback bind is a hard error, not a warning. Bounded SSE GET\n\
+         streaming with Last-Event-ID resume is available on loopback. HTTPS/TLS, OAuth\n\
+         2.1/PKCE, resource indicators, token-audience binding, and the\n\
+         stateless-lifecycle revision are NOT implemented (`abbey claims proposed`)."
     );
     Ok(0)
 }

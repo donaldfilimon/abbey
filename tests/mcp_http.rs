@@ -403,13 +403,15 @@ fn the_transport_refuses_what_it_does_not_implement() {
     let scratch = Scratch::new("unimplemented");
     let server = serve_http(&scratch);
 
-    // No SSE stream: GET is refused rather than half-implemented.
+    // GET without a session is refused (streaming itself is implemented).
     let streamed = exchange(
         server.addr,
         "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\n\r\n",
     );
-    assert!(status(&streamed).contains("405"), "{streamed}");
-    assert!(streamed.contains("Server-Sent Events"), "{streamed}");
+    assert!(
+        status(&streamed).contains("400") || status(&streamed).contains("404"),
+        "{streamed}"
+    );
 
     // No OAuth: the server must not emit a WWW-Authenticate challenge or any
     // other hint that a token would be honoured. Faking that would be worse

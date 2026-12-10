@@ -265,10 +265,12 @@ fn only_post_on_the_mcp_endpoint_reaches_the_dispatch() {
     let sessions = SessionTable::new(4, Duration::from_secs(300));
     let loopback = [("host", "127.0.0.1:8787")];
 
-    // No SSE stream: GET is refused rather than half-implemented.
+    // GET without Accept: text/event-stream is refused at the respond() layer;
+    // the streaming path lives in serve_connection and is covered by
+    // tests/mcp_conformance.rs.
     let get = respond(&request("GET", ENDPOINT_PATH, &loopback, b""), &sessions);
     assert_eq!(get.status, 405);
-    assert!(get.body_str().contains("Server-Sent Events"));
+    assert!(get.body_str().contains("text/event-stream"), "{}", get.body_str());
 
     let elsewhere = respond(&request("POST", "/admin", &loopback, b"{}"), &sessions);
     assert_eq!(elsewhere.status, 404);

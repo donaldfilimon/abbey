@@ -16,17 +16,21 @@
 
 use std::io::{BufRead, Read, Write};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use super::cancel::CancelBoard;
+use super::catalog::{
+    self, SAFE_PROMPTS, SAFE_RESOURCES, SAFE_TASKS, SafePrompt, SafeResource, SafeTask,
+};
 use super::jsonrpc::{
     self, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, Message, PARSE_ERROR,
     REQUEST_TIMEOUT, REQUEST_TOO_LARGE,
 };
 use super::limits::{
-    MAX_JSON_DEPTH, MAX_PROTOCOL_VERSION_BYTES, MAX_REQUEST_BYTES, MAX_REQUEST_TIMEOUT,
-    MAX_RESPONSE_BYTES, MAX_TOOL_NAME_BYTES,
+    CANCEL_POLL_INTERVAL, MAX_JSON_DEPTH, MAX_PROTOCOL_VERSION_BYTES, MAX_REQUEST_BYTES,
+    MAX_REQUEST_TIMEOUT, MAX_RESPONSE_BYTES, MAX_TOOL_NAME_BYTES,
 };
 use super::redact;
 use super::tools::{self, SAFE_TOOLS, SafeTool};
@@ -44,9 +48,13 @@ pub const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "
 /// One stdio MCP session.
 pub struct Server {
     tools: &'static [SafeTool],
+    resources: &'static [SafeResource],
+    prompts: &'static [SafePrompt],
+    tasks: &'static [SafeTask],
     call_timeout: Duration,
     initialized: bool,
     secrets: Vec<String>,
+    cancel: CancelBoard,
 }
 
 impl Default for Server {
@@ -60,12 +68,24 @@ impl Server {
     pub fn new() -> Self {
         Self {
             tools: SAFE_TOOLS,
+            resources: SAFE_RESOURCES,
+            prompts: SAFE_PROMPTS,
+            tasks: SAFE_TASKS,
             call_timeout: MAX_REQUEST_TIMEOUT,
             initialized: false,
             // Snapshot once: the environment cannot change mid-session, and a
             // per-response scan of `environ` would be wasted work.
             secrets: redact::sensitive_env_values(),
+            cancel: CancelBoard::new(),
         }
+    }
+
+    /// Construct a server that shares an existing cancel board (HTTP sessions).
+    #[must_use]
+    pub(crate) fn with_cancel_board(cancel: CancelBoard) -> Self {
+        let mut server = Self::new();
+        server.cancel = cancel;
+        server
     }
 
     /// Test-only constructor used to exercise the timeout machinery with a
@@ -74,9 +94,13 @@ impl Server {
     pub(super) fn with_tools(tools: &'static [SafeTool], call_timeout: Duration) -> Self {
         Self {
             tools,
+            resources: &[],
+            prompts: &[],
+            tasks: &[],
             call_timeout,
             initialized: false,
             secrets: Vec::new(),
+            cancel: CancelBoard::new(),
         }
     }
 
@@ -171,31 +195,73 @@ impl Server {
         self.handle_message(message)
     }
 
-    /// Route one parsed message. `None` means the message was a notification.
+    /// Route one parsed message. `None` means the message was a notification
+    /// or a request that was cooperatively cancelled.
     pub fn handle_message(&mut self, message: Message) -> Option<Value> {
         let Some(id) = message.id.clone() else {
-            // Notifications are acknowledged by silence, including
-            // `notifications/initialized` and `notifications/cancelled`.
+            self.handle_notification(&message);
             return None;
         };
         let outcome = match message.method.as_str() {
-            "initialize" => self.initialize(&message.params),
-            "ping" => Ok(json!({})),
+            "initialize" => self.initialize(&message.params).map(Some),
+            "ping" => Ok(Some(json!({}))),
             "tools/list" => self
                 .require_initialized()
-                .map(|()| tools::list_payload(self.tools)),
+                .map(|()| Some(tools::list_payload(self.tools))),
             "tools/call" => self
                 .require_initialized()
-                .and_then(|()| self.call_tool(&message.params)),
+                .and_then(|()| self.call_tool(&id, &message.params)),
+            "resources/list" => self.require_initialized().and_then(|()| {
+                if self.resources.is_empty() {
+                    Err(Failure::new(
+                        METHOD_NOT_FOUND,
+                        "unknown method `resources/list`",
+                    ))
+                } else {
+                    Ok(Some(catalog::resources_payload(self.resources)))
+                }
+            }),
+            "resources/read" => self
+                .require_initialized()
+                .and_then(|()| self.read_resource(&message.params)),
+            "prompts/list" => self.require_initialized().and_then(|()| {
+                if self.prompts.is_empty() {
+                    Err(Failure::new(
+                        METHOD_NOT_FOUND,
+                        "unknown method `prompts/list`",
+                    ))
+                } else {
+                    Ok(Some(catalog::prompts_payload(self.prompts)))
+                }
+            }),
+            "prompts/get" => self
+                .require_initialized()
+                .and_then(|()| self.get_prompt(&message.params)),
+            "tasks/list" => self.require_initialized().and_then(|()| {
+                if self.tasks.is_empty() {
+                    Err(Failure::new(METHOD_NOT_FOUND, "unknown method `tasks/list`"))
+                } else {
+                    Ok(Some(catalog::tasks_payload(self.tasks)))
+                }
+            }),
             other => Err(Failure::new(
                 METHOD_NOT_FOUND,
                 format!("unknown method `{other}`"),
             )),
         };
-        Some(match outcome {
-            Ok(result) => jsonrpc::success(id, result),
-            Err(failure) => jsonrpc::error(Some(id), failure.code, failure.message),
-        })
+        match outcome {
+            Ok(Some(result)) => Some(jsonrpc::success(id, result)),
+            Ok(None) => None,
+            Err(failure) => Some(jsonrpc::error(Some(id), failure.code, failure.message)),
+        }
+    }
+
+    fn handle_notification(&self, message: &Message) {
+        if message.method == "notifications/cancelled"
+            && let Some(request_id) = message.params.get("requestId")
+        {
+            let _ = self.cancel.cancel(request_id);
+        }
     }
 
     fn require_initialized(&self) -> Result<(), Failure> {
@@ -234,7 +300,7 @@ impl Server {
         self.initialized = true;
         Ok(json!({
             "protocolVersion": negotiated,
-            "capabilities": {"tools": {"listChanged": false}},
+            "capabilities": self.capabilities_object(),
             "serverInfo": {
                 "name": "abbey",
                 "title": "Abbey read-only tools",
@@ -250,7 +316,23 @@ impl Server {
         }))
     }
 
-    fn call_tool(&self, params: &Value) -> Result<Value, Failure> {
+    fn capabilities_object(&self) -> Value {
+        let mut capabilities = json!({
+            "tools": {"listChanged": false}
+        });
+        if !self.resources.is_empty() {
+            capabilities["resources"] = json!({"listChanged": false, "subscribe": false});
+        }
+        if !self.prompts.is_empty() {
+            capabilities["prompts"] = json!({"listChanged": false});
+        }
+        if !self.tasks.is_empty() {
+            capabilities["tasks"] = json!({"listChanged": false});
+        }
+        capabilities
+    }
+
+    fn call_tool(&self, id: &Value, params: &Value) -> Result<Option<Value>, Failure> {
         let Some(Value::String(name)) = params.get("name") else {
             return Err(Failure::new(
                 INVALID_PARAMS,
@@ -279,19 +361,71 @@ impl Server {
                 ));
             }
         };
-        Ok(tools::call_result(self.run_with_timeout(tool, arguments)?))
+        match self.run_with_timeout(id, tool, arguments)? {
+            Some(outcome) => Ok(Some(tools::call_result(outcome))),
+            None => Ok(None),
+        }
+    }
+
+    fn read_resource(&self, params: &Value) -> Result<Option<Value>, Failure> {
+        if self.resources.is_empty() {
+            return Err(Failure::new(
+                METHOD_NOT_FOUND,
+                "unknown method `resources/read`",
+            ));
+        }
+        let Some(Value::String(uri)) = params.get("uri") else {
+            return Err(Failure::new(
+                INVALID_PARAMS,
+                "`uri` is required and must be a string",
+            ));
+        };
+        catalog::read_resource(self.resources, uri)
+            .map(Some)
+            .map_err(|error| Failure::new(INVALID_PARAMS, error.0))
+    }
+
+    fn get_prompt(&self, params: &Value) -> Result<Option<Value>, Failure> {
+        if self.prompts.is_empty() {
+            return Err(Failure::new(
+                METHOD_NOT_FOUND,
+                "unknown method `prompts/get`",
+            ));
+        }
+        let Some(Value::String(name)) = params.get("name") else {
+            return Err(Failure::new(
+                INVALID_PARAMS,
+                "`name` is required and must be a string",
+            ));
+        };
+        let arguments = match params.get("arguments") {
+            None | Some(Value::Null) => Value::Object(serde_json::Map::new()),
+            Some(value @ Value::Object(_)) => value.clone(),
+            Some(_) => {
+                return Err(Failure::new(
+                    INVALID_PARAMS,
+                    "`arguments` must be an object when present",
+                ));
+            }
+        };
+        catalog::get_prompt(self.prompts, name, &arguments)
+            .map(Some)
+            .map_err(|error| Failure::new(INVALID_PARAMS, error.0))
     }
 
     /// Run a handler on a worker thread so a slow tool cannot wedge the reader.
     ///
-    /// A handler that outlives its deadline is abandoned, not killed: the send
-    /// on the dropped channel simply fails. Cooperative mid-flight cancellation
-    /// is not implemented, and no registered tool is long-running.
+    /// Returns `Ok(None)` when `notifications/cancelled` cooperatively stopped
+    /// the request — MCP says the server must not send a response in that case.
+    /// A handler that outlives its deadline without being cancelled is abandoned
+    /// (the send on the dropped channel simply fails) and reported as a timeout.
     fn run_with_timeout(
         &self,
+        id: &Value,
         tool: &'static SafeTool,
         arguments: Value,
-    ) -> Result<Result<Value, tools::ToolError>, Failure> {
+    ) -> Result<Option<Result<Value, tools::ToolError>>, Failure> {
+        let token = self.cancel.begin(id);
         let (sender, receiver) = mpsc::sync_channel(1);
         let handler = tool.handler;
         std::thread::Builder::new()
@@ -300,18 +434,48 @@ impl Server {
                 let _ = sender.send(handler(&arguments));
             })
             .map_err(|error| {
+                self.cancel.finish(id);
                 Failure::new(INTERNAL_ERROR, format!("cannot start tool worker: {error}"))
             })?;
-        receiver.recv_timeout(self.call_timeout).map_err(|_| {
-            Failure::new(
-                REQUEST_TIMEOUT,
-                format!(
-                    "tool `{}` exceeded the {} ms request deadline",
-                    tool.name,
-                    self.call_timeout.as_millis()
-                ),
-            )
-        })
+
+        let deadline = Instant::now() + self.call_timeout;
+        loop {
+            if token.is_cancelled() {
+                self.cancel.finish(id);
+                return Ok(None);
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                self.cancel.finish(id);
+                return Err(Failure::new(
+                    REQUEST_TIMEOUT,
+                    format!(
+                        "tool `{}` exceeded the {} ms request deadline",
+                        tool.name,
+                        self.call_timeout.as_millis()
+                    ),
+                ));
+            }
+            let wait = CANCEL_POLL_INTERVAL.min(deadline.saturating_duration_since(now));
+            match receiver.recv_timeout(wait) {
+                Ok(result) => {
+                    if token.is_cancelled() {
+                        self.cancel.finish(id);
+                        return Ok(None);
+                    }
+                    self.cancel.finish(id);
+                    return Ok(Some(result));
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    self.cancel.finish(id);
+                    return Err(Failure::new(
+                        INTERNAL_ERROR,
+                        format!("tool `{}` worker ended without a result", tool.name),
+                    ));
+                }
+            }
+        }
     }
 
     /// Serialize, redact, and size-check exactly one response body.
