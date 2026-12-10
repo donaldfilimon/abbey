@@ -158,6 +158,8 @@ fn manifest_presence_and_signed_lifecycle_catalogs_coexist() {
         Arc::clone(&fixture.store),
         super::super::MemoryEffectRoute::new(fixture.root.clone(), "sqlite".to_owned()),
         Some(fixture.authority.clone()),
+        None,
+        None,
     )
     .unwrap();
 

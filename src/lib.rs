@@ -37,6 +37,7 @@ mod knowledge;
 mod learn;
 mod mcp_host;
 mod media;
+mod media_local;
 mod memory;
 mod mesh;
 mod models;

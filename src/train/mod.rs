@@ -41,7 +41,7 @@
 //! in for it. Training is an explicit human act, so the gate is one too.
 
 mod args;
-mod consent;
+pub(crate) mod consent;
 mod dataset;
 mod digest;
 mod evaluate;

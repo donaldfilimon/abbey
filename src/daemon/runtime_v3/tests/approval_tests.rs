@@ -8,6 +8,8 @@ fn mutating_safe_tool_only_persists_an_exact_pending_approval() {
         Arc::clone(&store),
         memory_route(),
         None,
+        None,
+        None,
     )
     .unwrap();
     let invalid = V3ToolCall {
@@ -71,6 +73,8 @@ fn exact_pending_decisions_are_durable_without_implicit_execution() {
         Vec::new(),
         Arc::clone(&store),
         memory_route(),
+        None,
+        None,
         None,
     )
     .unwrap();
@@ -249,6 +253,8 @@ fn exact_tool_cancellation_is_durable_without_consumption_or_execution() {
         Arc::clone(&store),
         memory_route(),
         None,
+        None,
+        None,
     )
     .unwrap();
     let pending = |call_id: &str| V3ToolCall {
@@ -399,6 +405,8 @@ fn persisted_authorization_rejects_duplicate_call_ids_after_reopen() {
             Arc::clone(&store),
             memory_route(),
             None,
+            None,
+            None,
         )
         .unwrap();
         assert!(matches!(
@@ -430,6 +438,8 @@ fn persisted_authorization_rejects_duplicate_call_ids_after_reopen() {
             Vec::new(),
             Arc::clone(&store),
             memory_route(),
+            None,
+            None,
             None,
         )
         .unwrap();
